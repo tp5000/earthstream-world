@@ -1,0 +1,123 @@
+import {lonLatToTile,localToGeo} from "../core/geo.js?v=2";
+const ZOOM=15,TILE_SIZE=256,ELEV_N=2**ZOOM;
+const tileCache=new Map();
+async function getTile(x,y){
+  const n=2**ZOOM;x=((x%n)+n)%n;
+  if(y<0||y>=n)throw new Error("Elevation tile outside coverage.");
+  const key=x+","+y;if(tileCache.has(key))return tileCache.get(key);
+  const task=(async()=>{
+    const url="https://s3.amazonaws.com/elevation-tiles-prod/terrarium/"+ZOOM+"/"+x+"/"+y+".png";
+    const response=await fetch(url,{signal:AbortSignal.timeout(25000)});
+    if(!response.ok)throw new Error("Elevation tile request failed: "+response.status);
+    const bitmap=await createImageBitmap(await response.blob(),{colorSpaceConversion:"none",premultiplyAlpha:"none"});
+    const canvas=document.createElement("canvas");canvas.width=canvas.height=TILE_SIZE;
+    const ctx=canvas.getContext("2d",{willReadFrequently:true});ctx.drawImage(bitmap,0,0);bitmap.close();
+    return ctx.getImageData(0,0,TILE_SIZE,TILE_SIZE).data;
+  })();
+  tileCache.set(key,task);
+  try{const data=await task;tileCache.set(key,data);while(tileCache.size>36)tileCache.delete(tileCache.keys().next().value);return data;}
+  catch(error){tileCache.delete(key);throw error;}
+}
+function pixelElevation(data,x,y){
+  // ImageData is a discrete pixel grid: fractional Web-Mercator coordinates
+  // must be floored before they are used as typed-array indices.
+  const ix=Math.max(0,Math.min(255,Math.floor(x))),iy=Math.max(0,Math.min(255,Math.floor(y))),i=(iy*256+ix)*4;
+  return data[i]*256+data[i+1]+data[i+2]/256-32768;
+}
+function averageElevation(globalX,globalY,tiles){
+  // A gentle 5x5 weighted footprint (~18–22 m at this latitude/zoom)
+  // suppresses isolated raster needles while retaining broad terrain forms.
+  const weights=[1,2,3,2,1];let total=0,totalWeight=0;
+  const centerX=Math.floor(globalX),centerY=Math.floor(globalY);
+  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+    const px=centerX+dx,py=centerY+dy;
+    const tileX=Math.floor(px/TILE_SIZE),tileY=Math.floor(py/TILE_SIZE);
+    if(tileY<0||tileY>=ELEV_N)continue;
+    const wrappedX=((tileX%ELEV_N)+ELEV_N)%ELEV_N;
+    const data=tiles.get(wrappedX+","+tileY);if(!data)continue;
+    const localX=((px%TILE_SIZE)+TILE_SIZE)%TILE_SIZE;
+    const localY=((py%TILE_SIZE)+TILE_SIZE)%TILE_SIZE;
+    const weight=weights[dx+2]*weights[dy+2];
+    total+=pixelElevation(data,localX,localY)*weight;totalWeight+=weight;
+  }
+  return totalWeight?total/totalWeight:NaN;
+}
+export async function buildElevationGrid(origin,{radius=1600,segments=160,onProgress=()=>{}}={}){
+  const first=localToGeo(-radius,-radius,origin),last=localToGeo(radius,radius,origin);
+  const tileA=lonLatToTile(first.lon,first.lat,ZOOM),tileB=lonLatToTile(last.lon,last.lat,ZOOM);
+  let startX=tileA.x,endX=tileB.x;
+  // Keep tile X continuous when a chunk crosses the antimeridian.
+  if(endX-startX>ELEV_N/2)endX-=ELEV_N;
+  else if(startX-endX>ELEV_N/2)startX-=ELEV_N;
+  // One-tile padding lets the local elevation sampler average across tile edges.
+  const minX=Math.floor(Math.min(startX,endX))-1,maxX=Math.floor(Math.max(startX,endX))+1;
+  const minY=Math.max(0,Math.floor(Math.min(tileA.y,tileB.y))-1),maxY=Math.min(ELEV_N-1,Math.floor(Math.max(tileA.y,tileB.y))+1);
+  const jobs=[];for(let ty=minY;ty<=maxY;ty++)for(let tx=minX;tx<=maxX;tx++)jobs.push({x:tx,y:ty});
+  const tiles=new Map();let completed=0;
+  for(let i=0;i<jobs.length;i+=4){
+    const batch=jobs.slice(i,i+4);
+    const values=await Promise.all(batch.map(async t=>({key:(((t.x%ELEV_N)+ELEV_N)%ELEV_N)+","+t.y,data:await getTile(t.x,t.y)})));
+    for(const item of values)tiles.set(item.key,item.data);
+    completed+=batch.length;onProgress("Elevation tiles "+completed+"/"+jobs.length+" loaded…");
+  }
+  const width=segments+1,heights=new Float32Array(width*width);
+  for(let row=0;row<width;row++){
+    const z=radius-(row/segments)*radius*2;
+    for(let col=0;col<width;col++){
+      const x=(col/segments)*radius*2-radius,geo=localToGeo(x,z,origin),t=lonLatToTile(geo.lon,geo.lat,ZOOM);
+      let unwrappedTileX=t.x,rangeCentre=(minX+maxX)*.5;
+      if(unwrappedTileX-rangeCentre>ELEV_N/2)unwrappedTileX-=ELEV_N;
+      else if(rangeCentre-unwrappedTileX>ELEV_N/2)unwrappedTileX+=ELEV_N;
+      const globalPixelX=unwrappedTileX*TILE_SIZE,globalPixelY=t.y*TILE_SIZE;
+      const sampled=averageElevation(globalPixelX,globalPixelY,tiles);
+      if(!Number.isFinite(sampled))throw new Error("Elevation tile coverage gap.");
+      heights[row*width+col]=sampled;
+    }
+  }
+  // Robust 5x5 DEM outlier filter. A local median tolerates steep planar
+  // slopes; median absolute deviation prevents flattening genuinely rough ridges.
+  // Use a frozen source grid so corrections never cascade across a sharp peak.
+  const sourceHeights=heights.slice();let spikeCorrections=0,maxSpikeCorrection=0;
+  const medianOf=values=>{
+    values.sort((a,b)=>a-b);
+    const m=values.length>>1;
+    return values.length%2?values[m]:(values[m-1]+values[m])*.5;
+  };
+  for(let row=2;row<segments-1;row++)for(let col=2;col<segments-1;col++){
+    const i=row*width+col,neighbours=[];
+    for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)if(dx||dy)neighbours.push(sourceHeights[(row+dy)*width+col+dx]);
+    const median=medianOf(neighbours.slice());
+    const deviations=neighbours.map(value=>Math.abs(value-median));
+    const localMAD=medianOf(deviations);
+    const deviation=Math.abs(sourceHeights[i]-median);
+    // Only isolated high/low samples inside a locally coherent terrain patch.
+    if(deviation>90&&localMAD<18){
+      heights[i]=median;spikeCorrections++;maxSpikeCorrection=Math.max(maxSpikeCorrection,deviation);
+    }
+  }
+  // Edge-preserving bilateral denoise removes small raster spikes without
+  // averaging across real ridgelines or flattening steep mountain faces.
+  const denoiseSource=heights.slice(),spatial=[1,2,1],rangeSigma=48;
+  for(let row=1;row<segments;row++)for(let col=1;col<segments;col++){
+    const i=row*width+col,centre=denoiseSource[i];let sum=0,weightSum=0;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      const value=denoiseSource[(row+dy)*width+col+dx],delta=value-centre;
+      const spatialWeight=spatial[dx+1]*spatial[dy+1];
+      const rangeWeight=Math.exp(-(delta*delta)/(2*rangeSigma*rangeSigma));
+      const weight=spatialWeight*rangeWeight;
+      sum+=value*weight;weightSum+=weight;
+    }
+    if(weightSum>0)heights[i]=centre+(sum/weightSum-centre)*.34;
+  }
+  const base=heights[Math.floor(segments/2)*width+Math.floor(segments/2)];
+  let min=Infinity,max=-Infinity;for(const h of heights){min=Math.min(min,h);max=Math.max(max,h);}
+  const heightAt=(x,z)=>{
+    const gx=Math.max(0,Math.min(segments,(x+radius)/(radius*2)*segments));
+    const gz=Math.max(0,Math.min(segments,(radius-z)/(radius*2)*segments));
+    const x0=Math.floor(gx),z0=Math.floor(gz),x1=Math.min(segments,x0+1),z1=Math.min(segments,z0+1);
+    const fx=gx-x0,fz=gz-z0;
+    const h00=heights[z0*width+x0],h10=heights[z0*width+x1],h01=heights[z1*width+x0],h11=heights[z1*width+x1];
+    return (h00*(1-fx)+h10*fx)*(1-fz)+(h01*(1-fx)+h11*fx)*fz;
+  };
+  return {radius,segments,width,heights,base,min,max,heightAt,spikeCorrections,maxSpikeCorrection,source:"Mapzen Terrain Tiles · Terrarium"};
+}
