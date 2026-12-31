@@ -27,6 +27,7 @@ test("upstream failures return uncached 502",async()=>{
     const r=await onRequestGet({request:new Request("https://example.com/api/osm-region?bbox=1,1,1.01,1.01")});
     assert.equal(r.status,502);
     assert.equal(r.headers.get("cache-control"),"no-store");
+    assert.equal(r.headers.get("retry-after"),"60");
   } finally { globalThis.fetch=original; }
 });
 
