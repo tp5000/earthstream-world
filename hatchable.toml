@@ -1,5 +1,0 @@
-# Hatchable project manifest. This file marks the folder as a
-# Hatchable project and declares the services it uses.
-# Reference: https://hatchable.com/docs/developers/config
-name = "Earthstream World Engine"
-description = "A clean-slate real-world 3D map reconstruction prototype using geographic elevation, vector features, procedural assets, and streamed map tiles. Independent of the original Earthstream codebase."
