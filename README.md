@@ -15,7 +15,7 @@ Keep the `functions/` directory at the repository root. It supplies `/api/osm-re
 
 ## Local verification
 
-`npm test` runs the API tests. `npm run build` runs those tests, copies the V75 app into `public/`, and downloads all 101 V75 public files (about 142.9 MB) from `https://earthstream-world.hatchable.site/`. If the Hatchable daily bandwidth ceiling is still active, the build will retry transient 429/5xx responses and then fail safely without publishing a partial site.
+`npm test` validates the API behavior, retry headers, edge-cache reuse and the 101-file V75 manifest. `npm run build` runs those tests, copies the V75 app into `public/`, and downloads all 101 V75 public files (about 142.9 MB) from `https://earthstream-world.hatchable.site/`. If the Hatchable daily bandwidth ceiling is still active, the build will retry transient 429/5xx responses and then fail safely without publishing a partial site.
 
 After deployment, verify `/api/osm-region?bbox=80.21,29.58,80.22,29.59&profile=mobile`, then open the game and check map rendering, roads, buildings, textures and two-device P2P.
 
