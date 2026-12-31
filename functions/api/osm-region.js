@@ -23,7 +23,7 @@ export async function onRequestGet({request, waitUntil}) {
       const snappedWidth = snapped[2] - snapped[0], snappedHeight = snapped[3] - snapped[1];
       if (snappedWidth > 0 && snappedHeight > 0 && snappedWidth <= .25 && snappedHeight <= .25 && snappedWidth * snappedHeight <= .04) {
         incomingUrl.searchParams.set("bbox", snapped.map(value => value.toFixed(5)).join(","));
-        cacheRequest = new Request(incomingUrl.toString(), request);
+        cacheRequest = new Request(incomingUrl.toString(), {method:"GET"});
       }
     }
   }
