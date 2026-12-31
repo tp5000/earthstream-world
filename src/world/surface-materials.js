@@ -1,60 +1,144 @@
 import * as THREE from "three";
 
 const ROOT="/assets/textures/polyhaven/";
+const TERRAIN_ROOT="/assets/textures/";
 const FILES={
   asphalt:ROOT+"asphalt-01.jpg",
   asphaltNormal:ROOT+"asphalt-01-normal.jpg",
   asphaltRoughness:ROOT+"asphalt-01-roughness.jpg",
   bark:ROOT+"bark-brown-01.jpg",
   path:ROOT+"grass-path-2.jpg",
-  terrainGrass:ROOT+"leafy-grass.jpg",
-  terrainForest:ROOT+"forest-ground-01.jpg",
-  terrainForestStony:ROOT+"forest-ground-04.jpg",
-  terrainDryGrass:ROOT+"grass-ground.jpg",
-  terrainFarm:ROOT+"dirt.jpg",
-  terrainSoil:ROOT+"brown-mud-dry.jpg",
-  terrainSand:ROOT+"coast-sand-01.jpg",
-  terrainRock:ROOT+"rock-ground-02.jpg",
-  terrainUrban:ROOT+"concrete-pavement.jpg",
-  terrainSnow:ROOT+"snow-02.jpg",
-  terrainWet:ROOT+"brown-mud-wet.jpg",
-  wallPlasterA:ROOT+"clay-plaster.jpg",
-  wallPlasterB:ROOT+"blue-plaster-weathered.jpg",
-  wallBrickA:ROOT+"brick-wall-02.jpg",
-  wallBrickB:ROOT+"brick-wall-006.jpg",
-  roofClay:ROOT+"clay-roof-tiles.jpg",
-  roofGrey:ROOT+"grey-roof-tiles.jpg",
-  roofTile:ROOT+"roof-tiles.jpg",
-  roofMetal:ROOT+"metal-roof.jpg"
+  terrainGrass:TERRAIN_ROOT+"terrain-lush-grass.jpg",
+  terrainForest:TERRAIN_ROOT+"terrain-forest-floor.jpg",
+  terrainForestStony:TERRAIN_ROOT+"terrain-poly-rocky-ground.jpg",
+  terrainDryGrass:TERRAIN_ROOT+"terrain-dry-grass.jpg",
+  terrainFarm:TERRAIN_ROOT+"terrain-poly-farm-furrows.jpg",
+  terrainSoil:TERRAIN_ROOT+"terrain-poly-dry-soil.jpg",
+  terrainSand:TERRAIN_ROOT+"terrain-poly-sand.jpg",
+  terrainRock:TERRAIN_ROOT+"terrain-rock.jpg",
+  terrainUrban:TERRAIN_ROOT+"terrain-poly-urban-pavement.jpg",
+  terrainSnow:TERRAIN_ROOT+"terrain-poly-snow-field.jpg",
+  terrainWet:TERRAIN_ROOT+"terrain-wet-soil.jpg"
 };
 let textures={};
+
+const buildingMaterialDefinitions={
+  roofClay:{map:"/assets/buildings/clay-roof-2k.jpg",normal:"/assets/buildings/clay-roof-normal-2k.jpg",roughness:.88,repeat:1.8},
+  roofAsphalt:{map:"/assets/buildings/asphalt-shingle-roof-2k.jpg",normal:"/assets/buildings/asphalt-shingle-roof-normal-2k.jpg",roughness:.9,repeat:2.1},
+  roofSlate:{map:"/assets/buildings/slate-roof-2k.jpg",normal:"/assets/buildings/slate-roof-normal-2k.jpg",roughness:.96,repeat:1.9},
+  roofThatch:{map:"/assets/buildings/thatch-roof-2k.jpg",normal:"/assets/buildings/thatch-roof-normal-2k.jpg",roughness:1,repeat:1.45},
+  roofGreen:{map:"/assets/buildings/eco-roof-2k.jpg",normal:"/assets/buildings/eco-roof-normal-2k.jpg",roughness:1,repeat:1.2},
+  roofConcrete:{map:"/assets/buildings/concrete-facade-2k.jpg",normal:"/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.94,repeat:1.35},
+  roofMetal:{map:"/assets/buildings/corrugated-roof-2k.jpg",normal:"/assets/buildings/corrugated-roof-normal-2k.jpg",roughness:.68,metalness:.28,repeat:1.65},
+  roofGlass:{color:0x86aab7,roughness:.16,metalness:.2,transparent:true,opacity:.78,depthWrite:false},
+  roofSolar:{map:"/assets/buildings/concrete-facade-2k.jpg",normal:"/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.78,metalness:.12,repeat:1.35},
+  roofGravel:{map:"/assets/buildings/gravel-roof-2k.jpg",normal:"/assets/buildings/gravel-roof-normal-2k.jpg",roughness:1,repeat:1.5},
+  roofMembrane:{color:0xe5e1d3,roughness:.72,metalness:.04},
+  facadeGlass:{color:0x7895a1,roughness:.17,metalness:.24,transparent:true,opacity:.76,depthWrite:false},
+  facadeBrick:{map:"/assets/buildings/brick-facade-2k.jpg",normal:"/assets/buildings/brick-facade-normal-2k.jpg",roughness:.94,repeat:1.8},
+  facadeConcrete:{map:"/assets/buildings/concrete-facade-2k.jpg",normal:"/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.96,repeat:1.8},
+  facadeStucco:{map:"/assets/buildings/stucco-facade-2k.jpg",normal:"/assets/buildings/stucco-facade-normal-2k.jpg",roughness:.94,repeat:1.7},
+  facadeMetal:{map:"/assets/buildings/metal-cladding-2k.jpg",normal:"/assets/buildings/metal-cladding-normal-2k.jpg",roughness:.55,metalness:.32,repeat:1.8},
+  facadeStone:{map:"/assets/buildings/stone-facade-2k.jpg",normal:"/assets/buildings/stone-facade-normal-2k.jpg",roughness:1,repeat:1.25},
+  facadeWood:{map:"/assets/buildings/wood-facade-2k.jpg",normal:"/assets/buildings/wood-facade-normal-2k.jpg",roughness:.9,repeat:1.65},
+  facadeRetail:{map:"/assets/buildings/stucco-facade-2k.jpg",roughness:.82,repeat:1.8},
+  facadeLouver:{map:"/assets/buildings/industrial-facade-2k.jpg",normal:"/assets/buildings/industrial-facade-normal-2k.jpg",roughness:.82,metalness:.16,repeat:1.9},
+  facadeMembrane:{color:0xdad9cf,roughness:.76}
+};
+const buildingMaterialCache=new Map();
+const buildingTextureCache=new Map();
+const buildingTextureQueue=[];
+const buildingImageLoader=new THREE.ImageLoader();
+let activeBuildingTextureLoads=0;
+const maxBuildingTextureLoads=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches?2:4;
+function pumpBuildingTextureQueue(){
+  while(activeBuildingTextureLoads<maxBuildingTextureLoads&&buildingTextureQueue.length){
+    const request=buildingTextureQueue.shift();activeBuildingTextureLoads++;
+    buildingImageLoader.load(request.url,image=>{
+      const texture=request.texture;
+      texture.image=image;
+      texture.colorSpace=request.normal?THREE.NoColorSpace:THREE.SRGBColorSpace;
+      texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
+      texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
+      texture.generateMipmaps=true;texture.anisotropy=maxBuildingTextureLoads===2?2:4;
+      texture.userData.earthstreamShared=true;texture.userData.earthstreamLoaded=true;
+      texture.needsUpdate=true;
+      activeBuildingTextureLoads--;pumpBuildingTextureQueue();
+    },undefined,error=>{
+      request.texture.userData.loadError=String(error?.message||error||"Texture load failed");
+      console.warn("Building texture unavailable:",request.url,request.texture.userData.loadError);
+      activeBuildingTextureLoads--;pumpBuildingTextureQueue();
+    });
+  }
+}
+function loadBuildingTexture(url,normal=false){
+  const key=(normal?"n:":"c:")+url;
+  if(buildingTextureCache.has(key))return buildingTextureCache.get(key);
+  const texture=new THREE.Texture();
+  texture.colorSpace=normal?THREE.NoColorSpace:THREE.SRGBColorSpace;
+  texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
+  texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps=true;texture.anisotropy=maxBuildingTextureLoads===2?2:4;
+  texture.userData.earthstreamShared=true;
+  buildingTextureCache.set(key,texture);
+  buildingTextureQueue.push({url,normal,texture});
+  pumpBuildingTextureQueue();
+  return texture;
+}
+export function getBuildingMaterial(style){
+  const key=buildingMaterialDefinitions[style]?style:"facadeStucco";
+  if(buildingMaterialCache.has(key))return buildingMaterialCache.get(key);
+  const definition=buildingMaterialDefinitions[key];
+  const material=new THREE.MeshStandardMaterial({
+    color:definition.color??0xffffff,vertexColors:true,
+    roughness:definition.roughness??.9,metalness:definition.metalness??0,
+    side:THREE.DoubleSide,
+    transparent:!!definition.transparent,opacity:definition.opacity??1,
+    depthWrite:definition.depthWrite??true
+  });
+  material.userData.earthstreamSharedMaterial=true;
+  material.userData.earthstreamBuildingStyle=key;
+  if(definition.map){
+    const map=loadBuildingTexture(definition.map,false);
+    material.map=map;
+  }
+  if(definition.normal){
+    material.normalMap=loadBuildingTexture(definition.normal,true);
+    material.normalScale.set(.52,.52);
+  }
+  buildingMaterialCache.set(key,material);
+  return material;
+}
 
 export async function loadSurfaceTextures(renderer){
   const loader=new THREE.TextureLoader();
   const mobile=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
-  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,mobile?2:4);
-  const entries=await Promise.all(Object.entries(FILES).map(([name,url])=>new Promise(resolve=>{
+  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,mobile?1:4);
+  const queue=Object.entries(FILES),entries=[];
+  let cursor=0;
+  const loadOne=([name,url])=>new Promise(resolve=>{
+    let settled=false;
+    const finish=value=>{if(settled)return;settled=true;resolve([name,value]);};
+    const timeout=setTimeout(()=>{console.warn("Surface texture timed out:",name);finish(null);},mobile?14000:18000);
     loader.load(url,texture=>{
-      texture.colorSpace=THREE.SRGBColorSpace;
-      texture.wrapS=THREE.RepeatWrapping;
-      texture.wrapT=THREE.RepeatWrapping;
-      texture.magFilter=THREE.LinearFilter;
-      texture.minFilter=THREE.LinearMipmapLinearFilter;
-      texture.generateMipmaps=true;
-      texture.anisotropy=maxAnisotropy;
-      texture.needsUpdate=true;
-      resolve([name,texture]);
+      clearTimeout(timeout);
+      texture.colorSpace=(name.endsWith("Normal")||name.endsWith("Roughness"))?THREE.NoColorSpace:THREE.SRGBColorSpace;
+      texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
+      texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
+      texture.generateMipmaps=true;texture.anisotropy=maxAnisotropy;
+      texture.userData.earthstreamShared=true;texture.userData.earthstreamSource=name;
+      texture.needsUpdate=true;finish(texture);
     },undefined,error=>{
-      console.warn("Surface texture unavailable:",name,error?.message||error);
-      resolve([name,null]);
+      clearTimeout(timeout);console.warn("Surface texture unavailable:",name,error?.message||error);finish(null);
     });
-  })));
+  });
+  const worker=async()=>{while(cursor<queue.length){const item=queue[cursor++];entries.push(await loadOne(item));}};
+  await Promise.all(Array.from({length:mobile?3:6},worker));
   textures=Object.fromEntries(entries);
 
-  // High-detail 1K Poly Haven diffuse maps are packed into three atlases.
-  // Mobile uses 384 px per tile; desktop uses 512 px. The terrain shader still
-  // binds only one atlas plus the two small land-cover masks.
-  const tileSize=mobile?384:512;
+  // Source maps are packed into shared atlases. Mobile uses 256 px tiles
+  // to limit decoded texture memory; desktop uses 512 px tiles.
+  const tileSize=mobile?256:512;
   const makeAtlas=(tiles,columns,rows,label)=>{
     const canvas=document.createElement("canvas");
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
@@ -85,26 +169,36 @@ export async function loadSurfaceTextures(renderer){
     ["terrainForestStony","#666254"],["terrainDryGrass","#93865c"],
     ["terrainFarm","#89734e"],["terrainSoil","#8a6b4c"],
     ["terrainSand","#c4ad7b"],["terrainRock","#77746b"],
-    ["terrainWet","#596d57"],["terrainUrban","#777b7b"],
-    ["terrainSnow","#d2d5d3"],["terrainSoil","#85745f"]
-  ];
-  const wallTiles=[
-    ["wallPlasterA","#b2a28d"],["wallPlasterB","#879097"],
-    ["wallBrickA","#815d4a"],["wallBrickB","#77736a"]
-  ];
-  const roofTiles=[
-    ["roofClay","#985b42"],["roofGrey","#696d70"],
-    ["roofTile","#874f3e"],["roofMetal","#777c7d"]
+    ["terrainGrass","#719052"],["terrainUrban","#777b7b"],
+    ["terrainSnow","#d2d5d3"],["terrainWet","#596d57"]
   ];
   textures.terrainAtlas=makeAtlas(terrainTiles,4,3,"terrain");
-  textures.wallAtlas=makeAtlas(wallTiles,2,2,"facade");
-  textures.roofAtlas=makeAtlas(roofTiles,2,2,"roof");
-  // Keep these high-frequency detail maps outside the atlas for roads, paths,
-  // retaining faces and tree trunks; all other source maps are now packed.
+  // Turn atlas cell 8 into a natural terraced-hillside surface: grass base with
+  // gently curved exposed-soil risers and narrow green terrace lips.
+  const terraceCanvas=textures.terrainAtlas?.image;
+  const terraceContext=terraceCanvas?.getContext?.("2d");
+  if(terraceContext){
+    const x=0,y=tileSize*2,base=textures.terrainGrass?.image;
+    if(base)terraceContext.drawImage(base,x,y,tileSize,tileSize);
+    terraceContext.save();terraceContext.lineCap="round";terraceContext.lineJoin="round";
+    for(let i=0;i<6;i++){
+      const cy=y+tileSize*(0.13+i*0.145);
+      const contour=(offset,color,width)=>{
+        terraceContext.beginPath();
+        terraceContext.moveTo(x,cy+offset);
+        terraceContext.bezierCurveTo(x+tileSize*0.24,cy-tileSize*0.055+offset,x+tileSize*0.68,cy+tileSize*0.045+offset,x+tileSize,cy+offset);
+        terraceContext.strokeStyle=color;terraceContext.lineWidth=width;terraceContext.stroke();
+      };
+      contour(tileSize*0.018,"rgba(72,56,36,0.72)",tileSize*0.055);
+      contour(-tileSize*0.018,"rgba(151,116,68,0.78)",tileSize*0.026);
+      contour(-tileSize*0.045,"rgba(174,194,116,0.72)",tileSize*0.018);
+    }
+    terraceContext.restore();textures.terrainAtlas.needsUpdate=true;
+  }
+  // Roofs and facades use the full-resolution lazy material library above.
+  // Only world terrain remains in this atlas; source textures are not reduced.
   textures.rock=textures.terrainRock||null;
-  textures.concrete=textures.wallAtlas;
-  textures.roof=textures.roofAtlas;
-  const packedSources=terrainTiles.map(x=>x[0]).concat(wallTiles.map(x=>x[0]),roofTiles.map(x=>x[0]));
+  const packedSources=terrainTiles.map(x=>x[0]);
   for(const name of new Set(packedSources)){
     if(name==="terrainRock")continue;
     textures[name]?.dispose();delete textures[name];
@@ -149,7 +243,7 @@ vec3 earthAtlasSample(vec2 uv,float tile){
           earthAtlasSample(vEarthSurfacePosition.xy*uEarthSurfaceRepeat,earthSurfaceTile)*earthBlend.z)`;
     const blend=projection==="xz"?"":"vec3 earthBlend=pow(abs(normalize(vEarthSurfaceNormal)),vec3(4.0)); earthBlend/=max(dot(earthBlend,vec3(1.0)),0.0001);";
     const tileSelection=isAtlas
-      ?"vec2 earthBuildingCell=floor(vEarthSurfacePosition.xz/128.0; float earthSurfaceTile=mod(abs(earthBuildingCell.x*3.0+earthBuildingCell.y*5.0),4.0);"
+      ?"vec2 earthBuildingCell=floor(vEarthSurfacePosition.xz/128.0); float earthSurfaceTile=mod(abs(earthBuildingCell.x*3.0+earthBuildingCell.y*5.0),4.0);"
       :"float earthSurfaceTile=0.0;";
     shader.fragmentShader=shader.fragmentShader.replace("#include <dithering_fragment>",`
       ${tileSelection}
@@ -159,7 +253,7 @@ vec3 earthAtlasSample(vec2 uv,float tile){
       gl_FragColor.rgb*=mix(vec3(1.0),earthTextureColor,uEarthSurfaceStrength);
       #include <dithering_fragment>`);
   };
-  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-surface-"+name+"-"+projection+"-atlas-v2");
+  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-surface-"+name+"-"+projection+"-atlas-v3");
   material.userData=material.userData||{};
   material.userData.earthSurface=name;
   return material;
@@ -213,7 +307,8 @@ uniform float uEarthCoverRadius;`);
       vec2 earthUvSoil=(vec2(1.0,1.0)+clamp(fract(earthUv*0.62),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
       vec2 earthUvSand=(vec2(2.0,1.0)+clamp(fract(earthUv*0.68),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
       vec2 earthUvRock=(vec2(3.0,1.0)+clamp(fract(earthUv*0.82),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvWet=(vec2(0.0,2.0)+clamp(fract(earthUv*0.70),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
+      vec2 earthUvTerraced=(vec2(0.0,2.0)+clamp(fract(earthUv*0.76),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
+      vec2 earthUvWet=(vec2(3.0,2.0)+clamp(fract(earthUv*0.70),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
       vec2 earthUvUrban=(vec2(1.0,2.0)+clamp(fract(earthUv*0.92),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
       vec2 earthUvSnow=(vec2(2.0,2.0)+clamp(fract(earthUv*0.12),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
       vec3 earthGrass=texture2D(uEarthTerrainAtlas,earthUvGrass).rgb;
@@ -227,6 +322,7 @@ uniform float uEarthCoverRadius;`);
       vec3 earthWet=texture2D(uEarthTerrainAtlas,earthUvWet).rgb;
       vec3 earthUrban=texture2D(uEarthTerrainAtlas,earthUvUrban).rgb*vec3(0.92,0.94,0.94);
       vec3 earthSnow=texture2D(uEarthTerrainAtlas,earthUvSnow).rgb;
+      vec3 earthTerraced=texture2D(uEarthTerrainAtlas,earthUvTerraced).rgb;
       vec4 earthCover=texture2D(uEarthLandcoverMask,vEarthCoverUv)*uEarthHasLandcover;
       vec4 earthCover2=texture2D(uEarthLandcoverMask2,vEarthCoverUv)*uEarthHasLandcover2;
       float earthForestWeight=smoothstep(0.06,0.94,earthCover.r);
@@ -239,11 +335,13 @@ uniform float uEarthCoverRadius;`);
       float earthWaterWeight=smoothstep(0.06,0.94,earthCover2.a);
       float earthSlope=1.0-abs(normalize(vEarthTerrainNormal).y);
       float earthRockMix=smoothstep(0.22,0.72,earthSlope);
+      float earthTerraceWeight=smoothstep(0.075,0.18,earthSlope)*(1.0-smoothstep(0.38,0.58,earthSlope));
       earthForest=mix(earthForest,earthForestStony,earthRockMix*0.46);
       float fieldSeason=0.32+0.24*(0.5+0.5*sin(vEarthTerrainPosition.x*0.0021+vEarthTerrainPosition.z*0.0017));
       vec3 earthCrop=mix(earthFarm,earthDry,fieldSeason);
       vec3 earthSurface=earthGrass;
       earthSurface=mix(earthSurface,earthForest,earthForestWeight*0.94);
+      earthSurface=mix(earthSurface,earthTerraced,earthTerraceWeight*(1.0-earthForestWeight)*(1.0-earthRockMix)*0.34);
       earthSurface=mix(earthSurface,earthCrop,earthCropWeight*0.94);
       earthSurface=mix(earthSurface,earthUrban,earthBuiltWeight*0.90);
       earthSurface=mix(earthSurface,earthSoil,earthBareWeight*0.88);
@@ -263,7 +361,7 @@ uniform float uEarthCoverRadius;`);
       #include <dithering_fragment>`);
     activeShader=shader;
   };
-  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-worldcover-atlas-mobile-v4");
+  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-worldcover-atlas-mobile-v6");
   material.userData=material.userData||{};
   const makeLandcoverTexture=(data,size)=>{
     const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.UnsignedByteType);

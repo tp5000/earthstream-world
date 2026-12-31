@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="./styles.css?v=6">
+  <link rel="stylesheet" href="./styles.css?v=7">
   <script type="importmap">
   {
     "imports": {
@@ -29,7 +29,7 @@
     <div class="top-meta">
       <span class="live-dot"></span>
       <span id="engineState">CONNECTING WORLD</span>
-      <span class="fps-chip" id="fpsReadout">-- FPS</span>
+      <span class="fps-chip" id="fpsReadout" hidden>-- FPS</span>
       <button id="menuToggle" class="menu-toggle" type="button" aria-controls="panel" aria-expanded="false" aria-label="Open world menu">☰</button>
     </div>
   </header>
@@ -47,6 +47,15 @@
       <button id="locateButton" class="secondary" type="button">◎ My location</button>
       <button id="sampleButton" class="secondary" type="button">↗ Sample area</button>
     </div>
+    <section class="panel-section character-section" aria-label="Player character">
+      <div class="section-title"><span>PLAYER CHARACTER</span><span class="section-sub">AVATAR</span></div>
+      <label class="p2p-field">CHOOSE CHARACTER
+        <select id="characterSelect" class="character-select">
+          <option value="boy">Boy · Olive bomber</option>
+          <option value="girl">Girl · Denim jacket</option>
+        </select>
+      </label>
+    </section>
 
     <section class="panel-section p2p-section" aria-label="Shared Earth multiplayer">
       <div class="section-title"><span>SHARED EARTH</span><span class="section-sub">AUTO P2P</span></div>
@@ -66,72 +75,69 @@
       <p class="p2p-note">Local-area P2P discovery via public trackers. Nearby movement uses direct WebRTC links plus bounded peer relays; players in distant areas do not consume local crowd slots. No central game-state server.</p>
     </section>
 
-    <div class="panel-section">
-      <div class="section-title"><span>WORLD LAYERS</span><span class="section-sub">TOGGLE VIEW</span></div>
-      <label class="layer-row"><span><i class="layer-dot elevation"></i>Terrain & elevation</span><input type="checkbox" id="layerTerrain" checked></label>
-      <label class="layer-row"><span><i class="layer-dot roads"></i>Road network</span><input type="checkbox" id="layerRoads" checked></label>
-      <label class="layer-row"><span><i class="layer-dot buildings"></i>Buildings</span><input type="checkbox" id="layerBuildings" checked></label>
-      <label class="layer-row"><span><i class="layer-dot vegetation"></i>Trees & vegetation</span><input type="checkbox" id="layerVegetation" checked></label>
+    <div class="panel-section rp-menu-note">
+      <div class="section-title"><span>ROLEPLAY WORLD</span><span class="section-sub">LIVE</span></div>
+      <p>Explore on foot, meet nearby players and use the local map to navigate roads and places around you.</p>
     </div>
-
-    <div class="panel-section">
-      <div class="section-title"><span>AREA DETAILS</span><span class="section-sub">LIVE DATA</span></div>
-      <div class="stats-grid">
-        <div class="stat"><strong id="statElevation">—</strong><small>HEIGHT RANGE</small></div>
-        <div class="stat"><strong id="statRoads">—</strong><small>ROAD FEATURES</small></div>
-        <div class="stat"><strong id="statBuildings">—</strong><small>BUILDINGS</small></div>
-        <div class="stat"><strong id="statTrees">—</strong><small>VEGETATION</small></div>
-      </div>
-      <div class="progress-wrap">
-        <div class="progress-track"><div id="progressBar"></div></div>
-        <p id="progressText">Preparing world data…</p>
-      </div>
-    </div>
-    <div class="controls-note"><strong>Explore controls</strong><span>Drag to orbit · Pinch / wheel to zoom · Right-drag to pan</span></div>
   </aside>
 
-  <aside class="minimap-card" aria-label="Live minimap">
-    <div class="minimap-top"><span class="eyebrow">LOCAL MAP</span><span id="miniMapRange">600 M</span></div>
+  <button class="minimap-card" id="openMapButton" type="button" aria-label="Open full local map">
+    <div class="minimap-top"><span class="eyebrow">LOCAL MAP</span><span id="miniMapRange">1.3 KM</span></div>
     <div class="minimap-frame">
-      <canvas id="miniMap" width="256" height="256" aria-label="Nearby roads, buildings and water"></canvas>
+      <canvas id="miniMap" width="256" height="256" aria-label="Nearby roads, buildings, water and players"></canvas>
       <span class="mini-north">N</span>
       <span class="mini-player"><i></i></span>
     </div>
-    <div class="minimap-bottom"><span class="mini-legend road-key">ROAD</span><span class="mini-legend building-key">BUILDING</span><span class="mini-legend water-key">WATER</span></div>
-  </aside>
+    <div class="minimap-bottom"><span class="mini-legend road-key">ROAD</span><span class="mini-legend building-key">BUILDING</span><span class="mini-legend player-key">PLAYER</span></div>
+    <span class="map-expand-hint">TAP FOR FULL MAP ↗</span>
+  </button>
 
   <div class="bottom-hud" id="bottomHud">
     <div class="location-block">
       <span class="location-pin">⌖</span>
       <div><span class="eyebrow">CURRENT LOCATION</span><strong id="regionName">Pithoragarh test area</strong><small id="coordinateReadout">29.5826° N · 80.2181° E</small></div>
     </div>
-    <div class="mode-block"><span id="playerModeText">FREE CAMERA</span><small id="worldSectorReadout">EARTH WORLD · SECTOR —</small></div>
+    <div class="mode-block"><span id="playerModeText">ROLEPLAY · ON FOOT</span><small id="worldSectorReadout">SHARED EARTH · LIVE AREA</small></div>
   </div>
 
-  <div class="zoom-controls" id="zoomControls" aria-label="Map zoom controls">
-    <div class="zoom-actions">
-      <button id="zoomIn" type="button" aria-label="Zoom in" title="Zoom in (+)">+</button>
-      <button id="zoomReset" type="button" aria-label="Reset zoom" title="Reset zoom (0)">↺</button>
-      <button id="zoomOut" type="button" aria-label="Zoom out" title="Zoom out (-)">−</button>
+  <section class="rp-controls" id="rpControls" aria-label="Roleplay controls">
+    <div class="movement-controls">
+      <button class="rp-circle rp-run" id="runButton" type="button" aria-pressed="false">
+        <span class="rp-symbol">»</span><small>RUN</small>
+      </button>
+      <div class="movement-pad" id="movementPad" aria-label="Movement joystick">
+        <span class="joystick-direction north"></span><span class="joystick-direction east"></span>
+        <span class="joystick-direction south"></span><span class="joystick-direction west"></span>
+        <div class="joystick-knob" id="movementStick"></div>
+      </div>
     </div>
-    <input id="zoomRange" type="range" min="0" max="100" value="45" step="1" aria-label="Map zoom level">
-    <div class="zoom-meta"><span>ZOOM</span><strong id="zoomReadout">—</strong></div>
-    <div class="zoom-meta"><span>DETAIL</span><strong id="detailLodReadout">FAR</strong></div>
-  </div>
+    <div class="rp-actions" aria-label="Player actions">
+      <button class="rp-circle" id="jumpButton" type="button"><span class="rp-symbol">↑</span><small>JUMP</small></button>
+      <button class="rp-circle" id="sitButton" type="button" aria-pressed="false"><span class="rp-symbol">↓</span><small>SIT</small></button>
+      <button class="rp-circle rp-fire" id="fireButton" type="button"><span class="rp-symbol">✊</span><small>FIRE</small></button>
+    </div>
+  </section>
 
-  <button id="exploreButton" class="explore-toggle" type="button" disabled><span class="button-dot"></span> ENTER WALK MODE</button>
-  <div id="walkHint" class="walk-hint" hidden>TAP THE GROUND TO MOVE <span>·</span> DRAG TO LOOK</div>
-  <button id="speedButton" class="speed-button" type="button" hidden>SPEED · NORMAL 12 M/S</button>
-
-  <div id="playerPad" class="player-pad" hidden aria-label="Walking movement pad">
-    <span></span><button type="button" data-player-key="KeyW" aria-label="Move forward">▲</button><span></span>
-    <button type="button" data-player-key="KeyA" aria-label="Move left">◀</button><button type="button" data-player-key="KeyS" aria-label="Move backward">▼</button><button type="button" data-player-key="KeyD" aria-label="Move right">▶</button>
-    <span></span><button type="button" data-player-key="ShiftLeft" aria-label="Run">RUN</button><span></span>
-  </div>
+  <section class="map-overlay" id="fullMapModal" hidden aria-modal="true" role="dialog" aria-label="Full local area map">
+    <div class="map-window">
+      <header class="map-header">
+        <div><span class="eyebrow">EARTHSTREAM NAVIGATION</span><h2>Nearby area map</h2><small id="fullMapRange">9 KM AREA</small></div>
+        <button class="map-close" id="closeMapButton" type="button" aria-label="Close map">×</button>
+      </header>
+      <div class="full-map-frame"><canvas id="fullMap" width="1024" height="768" aria-label="Roads, buildings, water and nearby real-time players"></canvas></div>
+      <footer class="map-footer">
+        <div class="map-legend"><span class="road-key">ROADS</span><span class="building-key">BUILDINGS</span><span class="water-key">WATER</span><span class="player-key">PLAYERS</span></div>
+        <div class="map-zoom">
+          <button id="mapZoomOut" type="button" aria-label="Zoom map out">−</button>
+          <button id="mapZoomIn" type="button" aria-label="Zoom map in">+</button>
+        </div>
+      </footer>
+    </div>
+  </section>
 
   <div class="attribution">Elevation: Mapzen Terrain · Map data: © OpenStreetMap · Land cover: ESA WorldCover · Surface textures: Poly Haven (CC0)</div>
   <div id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./src/main.js?v=74"></script>
+  <script type="module" src="./src/main.js?v=79"></script>
 </body>
 </html>

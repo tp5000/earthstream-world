@@ -3,7 +3,7 @@ import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=8";
 import {buildElevationGrid} from "./elevation.js?v=9";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders.js?v=48";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders.js?v=51";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
 import {WorldScheduler} from "./world-scheduler.js";
@@ -35,7 +35,7 @@ function flatGrid(radius=HALF,segments=WORLD_SEGMENTS){
 function disposeGroup(group){
   group.traverse(object=>{
     object.geometry?.dispose();
-    const disposeMaterial=material=>{if(!material.map?.userData?.earthstreamShared)material.map?.dispose();material.userData?.earthLandcoverMask?.dispose();material.dispose();};
+    const disposeMaterial=material=>{if(!material.map?.userData?.earthstreamShared)material.map?.dispose();material.userData?.earthLandcoverMask?.dispose();if(!material.userData?.earthstreamSharedMaterial)material.dispose();};
     if(Array.isArray(object.material))object.material.forEach(disposeMaterial);
     else if(object.material)disposeMaterial(object.material);
   });
@@ -448,7 +448,7 @@ export class WorldStreamer{
         const batch=source.slice(cursor,cursor+batchSize);
         if(batch.length||(!source.length&&cursor===0)){
           const roadClearanceResult={features:batch,removed:cursor===0?chunk.buildableBuildings.removed||0:0};
-          const buildings=safeBuild("buildings",()=>buildBuildings(batch,grid,features.roads,{detailLevel:0,roadClearanceResult}));
+          const buildings=safeBuild("buildings",()=>buildBuildings(batch,grid,features.roads,{detailLevel:0,roadClearanceResult,origin:chunk.origin,elevation:grid.base,settlementDensity:features.buildings.length/Math.max(1,(4*HALF*HALF)/1e6)}));
           if(buildings){
             chunk.buildingBatchHolder.add(buildings);
             chunk.buildingCollisionFootprints.push(...(buildings.userData.collisionFootprints||[]));
@@ -555,7 +555,7 @@ export class WorldStreamer{
           return false;
         });
         const buildings=detailFeatures.length
-          ?buildBuildings(detailFeatures,grid,nearbyRoads,{detailLevel:2,detailsOnly:true,obstacleFeatures:features.buildings,maxAccessPaths:LOW_POWER_DEVICE?28:72})
+          ?buildBuildings(detailFeatures,grid,nearbyRoads,{detailLevel:2,detailsOnly:true,obstacleFeatures:features.buildings,maxAccessPaths:LOW_POWER_DEVICE?28:72,origin:chunk.origin,elevation:grid.base,settlementDensity:features.buildings.length/Math.max(1,(4*HALF*HALF)/1e6)})
           :null;
         const previous=chunk.placements.buildingDetails;
         if(previous){if(previous.parent)previous.parent.remove(previous);disposeGroup(previous);delete chunk.placements.buildingDetails;}

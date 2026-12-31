@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {getSurfaceTexture,applyTerrainSurfaces,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials.js?v=7";
+import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials.js?v=11";
 import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=4";
 const ROAD_SAMPLE_STEP=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches?6:4;
 const roadWidths={motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,service:3.2,living_street:3.5,track:2.8,footway:1.3,path:1.1,cycleway:1.6,steps:1.2};
@@ -192,7 +192,7 @@ function constrainedRoadProfile(path,grid,type){
 function addRoadMesh(group,positions,indices,colours,name,materialOptions,surface=null,customUvs=null,textureOverride=null){
   if(!indices.length)return null;
   const baseTexture=textureOverride||(surface?getSurfaceTexture(surface.name):null);
-  const map=baseTexture?.userData?.earthstreamShared?baseTexture:(baseTexture?.clone()||null);
+  const map=surface?null:(baseTexture?.userData?.earthstreamShared?baseTexture:(baseTexture?.clone()||null));
   if(map){map.wrapS=THREE.RepeatWrapping;map.wrapT=THREE.RepeatWrapping;map.repeat.set(1,1);map.needsUpdate=true;}
   const isPavedRoad=name==="road-intersection-hubs"||name.startsWith("road-surfaces-");
   const roadNormal=isPavedRoad?roadDetailTexture(getSurfaceTexture("asphaltNormal"),"asphalt-normal"):null;
@@ -202,6 +202,7 @@ function addRoadMesh(group,positions,indices,colours,name,materialOptions,surfac
     ...(isPavedRoad?{normalMap:roadNormal,roughnessMap:roadRoughness,normalScale:new THREE.Vector2(.24,.24)}:{}),
     ...materialOptions
   });
+  if(surface)applyWorldSurface(material,surface.name,{repeat:surface.repeat??.125,strength:surface.strength??.56,projection:surface.projection??"triplanar"});
   const mesh=meshFrom(positions,indices,colours,material,surface?.repeat??0,customUvs);mesh.name=name;group.add(mesh);return mesh;
 }
 export function buildRoads(features,grid,options={}){
@@ -761,12 +762,104 @@ function findRoadOverlappingBuildings(features,roadFeatures){
 export function prepareBuildingsForRoads(features,roadFeatures){
   return findRoadOverlappingBuildings(features,roadFeatures);
 }
+const BUILDING_DETAIL_MATERIALS=(()=>{
+  const shared=material=>{
+    material.userData=material.userData||{};
+    material.userData.earthstreamSharedMaterial=true;
+    material.toneMapped=true;
+    return material;
+  };
+  return {
+    solar:shared(new THREE.MeshStandardMaterial({color:0x183650,roughness:.26,metalness:.48})),
+    frame:shared(new THREE.MeshStandardMaterial({color:0xb5bdc0,roughness:.4,metalness:.72})),
+    green:shared(new THREE.MeshStandardMaterial({color:0x4b7c43,roughness:.96})),
+    planter:shared(new THREE.MeshStandardMaterial({color:0x5b5747,roughness:1})),
+    hvac:shared(new THREE.MeshStandardMaterial({color:0xa5a9a6,roughness:.72,metalness:.24})),
+    fan:shared(new THREE.MeshStandardMaterial({color:0x555e60,roughness:.55,metalness:.52})),
+    glass:shared(new THREE.MeshPhysicalMaterial({color:0x8eb4c4,roughness:.15,metalness:.18,transparent:true,opacity:.78,depthWrite:false,side:THREE.DoubleSide})),
+    louver:shared(new THREE.MeshStandardMaterial({color:0x7a8385,roughness:.65,metalness:.48})),
+    awning:shared(new THREE.MeshStandardMaterial({color:0x687f58,roughness:.86})),
+    sign:shared(new THREE.MeshStandardMaterial({color:0xd1c7ae,roughness:.8}))
+  };
+})();
+
+function buildingSurfaceBatch(batches,style){
+  let batch=batches.get(style);
+  if(!batch){batch={positions:[],indices:[],colours:[],uvs:[]};batches.set(style,batch);}
+  return batch;
+}
+function chooseBuildingStyles(tags,context={},seed=0,height=6){
+  const kind=String(tags.building||"yes").toLowerCase();
+  const use=String(tags["building:use"]||tags.use||tags.amenity||tags.shop||"").toLowerCase();
+  const architecture=String(tags["building:architecture"]||tags.architecture||"").toLowerCase();
+  const material=String(tags["building:material"]||tags["building:facade:material"]||tags["building:cladding"]||tags.material||"").toLowerCase();
+  const roofMaterial=String(tags["roof:material"]||tags["building:roof:material"]||"").toLowerCase();
+  const roofShape=String(tags["roof:shape"]||tags["building:roof:shape"]||"").toLowerCase();
+  const historic=tags.historic||tags["heritage"]||tags["building:historic"];
+  const highland=!!context.highland;
+  const tropical=!!context.tropical;
+  const cold=!!context.cold;
+  const urban=!!context.urban;
+  const isIndustrial=["industrial","warehouse","factory","manufacture","hangar"].includes(kind)||["industrial","manufacturing","warehouse"].includes(use);
+  const isCommercial=["commercial","retail","office","hotel","supermarket","mall"].includes(kind)||!!tags.shop||["retail","commercial","office"].includes(use);
+  const isResidential=["yes","house","detached","residential","semidetached_house","terrace","apartments","dormitory"].includes(kind)||["residential","apartments"].includes(use);
+  const isTraditional=!!historic||["cabin","hut","chalet","farm","farmhouse","farm_auxiliary","barn","cottage"].includes(kind)||["vernacular","traditional","cottage"].includes(architecture);
+  const hash=((Math.imul((Math.floor(Math.abs(seed)*10)+Math.abs(Math.floor(Number(tags.id)||0)))|0,374761393)>>>0)%1000)/1000;
+  let roof="roofClay";
+  if(/glass|glazed|polycarbonate/.test(roofMaterial))roof="roofGlass";
+  else if(/solar|photovoltaic|pv/.test(roofMaterial)||tags["generator:source"]==="solar")roof="roofSolar";
+  else if(/grass|green|sedum|vegetated|living/.test(roofMaterial)||tags["roof:vegetation"])roof="roofGreen";
+  else if(/thatch|reed|straw|palm/.test(roofMaterial))roof="roofThatch";
+  else if(/slate/.test(roofMaterial))roof="roofSlate";
+  else if(/asphalt|shingle|bitumen|tar|felt/.test(roofMaterial))roof="roofAsphalt";
+  else if(/metal|steel|iron|corrugated|zinc|aluminium|sheet|eternit|fibrocement/.test(roofMaterial))roof="roofMetal";
+  else if(/gravel|pebble/.test(roofMaterial))roof="roofGravel";
+  else if(/concrete|cement/.test(roofMaterial))roof="roofConcrete";
+  else if(["stadium","sports_hall","sports_centre","pavilion","tent","arena"].includes(kind)||/membrane|tensile|fabric/.test(architecture))roof="roofMembrane";
+  else if(isIndustrial)roof=(height>9||hash>.48)?"roofConcrete":"roofMetal";
+  else if(isCommercial){
+    if(kind==="stadium"||kind==="sports_hall")roof="roofMembrane";
+    else if(hash<.22)roof="roofSolar";
+    else if(hash<.42)roof="roofGreen";
+    else roof=height>14?"roofGravel":"roofConcrete";
+  }else if(isTraditional&&height<7.5)roof=tags["roof:shape"]==="flat"?"roofMetal":(highland?"roofSlate":"roofThatch");
+  else if(isResidential){
+    if(highland&&height<12)roof="roofSlate";
+    else if(cold)roof="roofAsphalt";
+    else if(tropical)roof=hash<.14?"roofAsphalt":"roofClay";
+    else roof=hash<.34?"roofAsphalt":"roofClay";
+  }else if(roofShape==="flat"||height>15)roof=hash<.42?"roofGravel":"roofConcrete";
+
+  let facade="facadeStucco";
+  if(/brick/.test(material))facade="facadeBrick";
+  else if(/stone|granite|sandstone|limestone|rock/.test(material))facade="facadeStone";
+  else if(/wood|timber|log|plank/.test(material))facade="facadeWood";
+  else if(/metal|steel|aluminium|aluminum|cladding|corrugated/.test(material))facade="facadeMetal";
+  else if(/concrete|cement|precast/.test(material))facade="facadeConcrete";
+  else if(/glass|curtain|glazed/.test(material))facade="facadeGlass";
+  else if(/plaster|stucco|render|paint/.test(material))facade="facadeStucco";
+  else if(isIndustrial)facade=hash<.38?"facadeLouver":"facadeMetal";
+  else if(isCommercial)facade=tags.shop||["retail","supermarket","mall"].includes(kind)?"facadeRetail":(height>18?"facadeGlass":"facadeConcrete");
+  else if(isTraditional)facade=highland?"facadeStone":(hash<.52?"facadeWood":"facadeBrick");
+  else if(kind==="church"||kind==="cathedral"||kind==="mosque"||kind==="temple"||historic)facade="facadeStone";
+  else if(height>=24||(["office","hotel","apartments"].includes(kind)&&height>=16))facade="facadeGlass";
+  else if(isResidential)facade=highland?(hash<.62?"facadeStone":"facadeWood"):(urban?(hash<.56?"facadeBrick":"facadeStucco"):(hash<.3?"facadeBrick":"facadeStucco"));
+  return {roof,facade,isIndustrial,isCommercial,isResidential,isTraditional};
+}
+function addBuildingSurfaceMesh(group,batch,name,style,uvScale=0,customUvs=null){
+  if(!batch?.indices?.length)return null;
+  const material=getBuildingMaterial(style);
+  const mesh=meshFrom(batch.positions,batch.indices,batch.colours,material,uvScale,customUvs||batch.uvs);
+  mesh.name=name;group.add(mesh);return mesh;
+}
+
 export function buildBuildings(features,grid,roadFeatures=[],options={}){
   const detailLevel=Number.isFinite(options.detailLevel)?options.detailLevel:2;
   const detailsOnly=options.detailsOnly===true,buildCloseDetails=detailLevel>=2;
   const buildAccessPaths=buildCloseDetails;
   const group=new THREE.Group();group.name=detailsOnly?"nearby-building-details":"regional-building-architecture";
-  const wallPos=[],wallIdx=[],wallCol=[],foundationPos=[],foundationIdx=[],foundationCol=[],roofPos=[],roofIdx=[],roofCol=[],gablePos=[],gableIdx=[],gableCol=[],accessPos=[],accessIdx=[],accessCol=[];
+  const wallBatches=new Map(),roofBatches=new Map(),gableBatches=new Map();
+  const foundationPos=[],foundationIdx=[],foundationCol=[],accessPos=[],accessIdx=[],accessCol=[];
   const windowMatrices=[],frameMatrices=[],doorMatrices=[];
   const collisionFootprints=[],accessRecords=[],accessNetwork=[];let accessPathAttempts=0;
   // Reject only footprints that intrude into mapped vehicle-road corridors.
@@ -789,10 +882,13 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
     return {item:feature,points,minX:Math.min(...points.map(p=>p.x)),maxX:Math.max(...points.map(p=>p.x)),minZ:Math.min(...points.map(p=>p.z)),maxZ:Math.max(...points.map(p=>p.z))};
   }).filter(Boolean):[];
   const balconyDeckMatrices=[],balconyRailMatrices=[],balconyPostMatrices=[],roofEdgeMatrices=[];
+  const solarPanelMatrices=[],solarFrameMatrices=[],hvacUnitMatrices=[],hvacFanMatrices=[],skylightMatrices=[],skylightFrameMatrices=[],greenPlanterMatrices=[],greenPlantMatrices=[],storefrontAwningMatrices=[],storefrontSignMatrices=[],louverMatrices=[];
   const wallPalette=[0xc8bda7,0xbdb7a8,0xd1c6b1,0xb5b4a9,0xc9b99e];
   const roofPalette=[0xb08b6e,0xa96f5d,0x92958c,0xb7a58d,0x8f8a7e];
-  let wallVertex=0,foundationVertex=0,buildingCount=0,roofCount=0,foundationSegments=0;
+  let foundationVertex=0,buildingCount=0,roofCount=0,foundationSegments=0;
   const dummy=new THREE.Object3D();
+  const latitude=Number(options.origin?.lat),settlementDensity=Number(options.settlementDensity)||0;
+  const regionContext={highland:Number(options.elevation??grid.base)>850,tropical:Number.isFinite(latitude)&&Math.abs(latitude)<=30,cold:Number.isFinite(latitude)&&Math.abs(latitude)>=40,urban:settlementDensity>70};
   for(const item of buildableFeatures){
     const tags=item.tags||{},pts=uniqueFootprint(item.points);
     if(pts.length<3||pts.length>180||Math.abs(polygonArea(pts))<5)continue;
@@ -819,8 +915,16 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
     const absoluteGround=highestGround+.12,ground=absoluteGround-grid.base;
     const h=buildingHeight(tags),eaveY=ground+h;
     const kind=String(tags.building||"").toLowerCase();
-    const wallColor=parseBuildingColour(tags["building:colour"]||tags.colour,wallPalette[(buildingCount*7+pts.length)%wallPalette.length]);
-    const roofColor=parseBuildingColour(tags["roof:colour"],roofPalette[(buildingCount*3+pts.length)%roofPalette.length]);
+    const styles=chooseBuildingStyles(tags,regionContext,(Number(item.id)||1)+cx*.013+cz*.017,h);
+    const wallBatch=buildingSurfaceBatch(wallBatches,styles.facade);
+    const roofBatch=buildingSurfaceBatch(roofBatches,styles.roof);
+    const gableBatch=buildingSurfaceBatch(gableBatches,styles.facade);
+    const wallPos=wallBatch.positions,wallIdx=wallBatch.indices,wallCol=wallBatch.colours;
+    const roofPos=roofBatch.positions,roofIdx=roofBatch.indices,roofCol=roofBatch.colours;
+    const gablePos=gableBatch.positions,gableIdx=gableBatch.indices,gableCol=gableBatch.colours;
+    let wallVertex=wallPos.length/3;
+    const wallColor=parseBuildingColour(tags["building:colour"]||tags.colour,0xffffff);
+    const roofColor=parseBuildingColour(tags["roof:colour"],0xffffff);
     const wall=[wallColor.r,wallColor.g,wallColor.b],roof=[roofColor.r,roofColor.g,roofColor.b];
     const pitchedResidential=["yes","house","detached","residential","semidetached_house","terrace"].includes(kind);
     const inferredRoof=pitchedResidential&&h<=10?"gabled":"flat";
@@ -853,7 +957,7 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
           const base=gablePos.length/3,low=heightAt(ends[0]),high=heightAt(ridge);
           gablePos.push(ends[0].x,low,ends[0].z,ends[ends.length-1].x,heightAt(ends[ends.length-1]),ends[ends.length-1].z,ridge.x,high,ridge.z);
           for(let k=0;k<3;k++)pushColour(gableCol,wall);
-          gableIdx.push(base,base+1,base+2);
+          gableIdx.push(base,base+1,base+2);gableBatch.uvs.push(0,0,Math.hypot(ends[0].x-ends[ends.length-1].x,ends[0].z-ends[ends.length-1].z)*.30,0,.15,roofRise*.30);
         }
       }
       for(let i=0;i<pts.length;i++)roofBoundaryY[i]=heightAt(pts[i]);
@@ -870,6 +974,30 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
       const rise=Math.max(1.2,roofRise*.85),heightAt=p=>eaveY+rise*((((p.x-cx)*axis.x+(p.z-cz)*axis.z)-min)/Math.max(.1,max-min));
       for(let i=0;i<pts.length;i++)roofBoundaryY[i]=heightAt(pts[i]);
       roofBuilt=appendRoofPolygon(pts,heightAt,roofPos,roofIdx,roofCol,roof);
+    }else if(isConvex&&styles.roof==="roofMembrane"&&pts.length>=3){
+      const edgeSamples=[];
+      for(let edge=0;edge<pts.length;edge++){
+        const a=pts[edge],b=pts[(edge+1)%pts.length],count=Math.max(4,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/2.8));
+        for(let j=0;j<count;j++){const t=j/count;edgeSamples.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t});}
+      }
+      const slices=8,ringCount=edgeSamples.length,start=roofPos.length/3,apex=start;
+      roofPos.push(cx,eaveY+Math.max(2.4,roofRise*1.7),cz);pushColour(roofCol,roof);
+      for(let ring=1;ring<=slices;ring++){
+        const t=ring/slices,bulge=Math.max(2.4,roofRise*1.7)*(1-t*t);
+        for(const edgePoint of edgeSamples){
+          roofPos.push(cx+(edgePoint.x-cx)*t,eaveY+bulge,cz+(edgePoint.z-cz)*t);pushColour(roofCol,roof);
+        }
+      }
+      for(let j=0;j<ringCount;j++)roofIdx.push(apex,start+1+j,start+1+(j+1)%ringCount);
+      for(let ring=0;ring<slices-1;ring++){
+        const inner=start+1+ring*ringCount,outer=inner+ringCount;
+        for(let j=0;j<ringCount;j++){
+          const a=inner+j,b=inner+(j+1)%ringCount,c=outer+j,d=outer+(j+1)%ringCount;
+          roofIdx.push(a,c,b,b,c,d);
+        }
+      }
+      for(let i=0;i<pts.length;i++)roofBoundaryY[i]=eaveY;
+      roofBuilt=true;
     }
     if(!roofBuilt){
       const roofTop=eaveY+(roofShape==="flat"?.28:0);
@@ -878,6 +1006,58 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
     }
     if(!roofBuilt)continue;
     roofCount++;
+    if(!detailsOnly){
+      const flatRoof=roofShape==="flat"||roofShape==="none"||roofShape==="";
+      const roofY=roofShape==="flat"?eaveY+.33:eaveY+.20;
+      const spanX=maxX-minX,spanZ=maxZ-minZ,area=spanX*spanZ;
+      if(styles.roof==="roofSolar"&&flatRoof&&spanX>5&&spanZ>5){
+        const panelRows=Math.max(1,Math.min(4,Math.floor((spanZ-2)/2.35))),panelCols=Math.max(1,Math.min(7,Math.floor((spanX-2)/3.05)));
+        for(let row=0;row<panelRows;row++)for(let col=0;col<panelCols;col++){
+          const x=minX+1.25+col*3.05,z=minZ+1.1+row*2.35;
+          if(!insideFootprint(x,z,pts))continue;
+          dummy.position.set(x,roofY+.22,z);dummy.rotation.set(-.17,0,0);dummy.scale.set(1.65,.12,1.02);dummy.updateMatrix();
+          solarPanelMatrices.push(dummy.matrix.clone());
+          for(const side of [-1,1]){
+            dummy.position.set(x,roofY+.30,z+side*.49);dummy.rotation.set(-.17,0,0);dummy.scale.set(1.65,.035,.035);dummy.updateMatrix();solarFrameMatrices.push(dummy.matrix.clone());
+            dummy.position.set(x+side*.80,roofY+.30,z);dummy.scale.set(.035,.035,.98);dummy.updateMatrix();solarFrameMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+      if(styles.roof==="roofGreen"&&flatRoof&&spanX>5&&spanZ>5){
+        const rows=Math.max(1,Math.min(3,Math.floor((spanZ-2)/3))),cols=Math.max(1,Math.min(5,Math.floor((spanX-2)/3.2)));
+        for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+          const x=minX+1.6+col*3.2,z=minZ+1.5+row*3;
+          if(!insideFootprint(x,z,pts))continue;
+          dummy.position.set(x,roofY+.13,z);dummy.rotation.set(0,0,0);dummy.scale.set(2.25,.18,1.65);dummy.updateMatrix();greenPlanterMatrices.push(dummy.matrix.clone());
+          for(let plant=0;plant<4;plant++){
+            const px=x+(plant%2?.48:-.48),pz=z+(plant<2?-.34:.34);
+            dummy.position.set(px,roofY+.36,pz);dummy.scale.set(.24,.32,.24);dummy.updateMatrix();greenPlantMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+      if((styles.isCommercial||styles.isIndustrial)&&flatRoof&&area>125){
+        const units=Math.max(1,Math.min(5,Math.floor(area/420)));
+        for(let unit=0;unit<units;unit++){
+          const x=minX+spanX*(.28+(unit%3)*.22),z=minZ+spanZ*(.28+Math.floor(unit/3)*.34);
+          if(!insideFootprint(x,z,pts))continue;
+          dummy.position.set(x,roofY+.40,z);dummy.rotation.set(0,(unit%2)*Math.PI*.5,0);dummy.scale.set(1.35,.78,1.08);dummy.updateMatrix();hvacUnitMatrices.push(dummy.matrix.clone());
+          dummy.position.set(x,roofY+.82,z);dummy.scale.set(.38,.09,.38);dummy.updateMatrix();hvacFanMatrices.push(dummy.matrix.clone());
+        }
+      }
+      if((styles.roof==="roofGlass"||["greenhouse","conservatory","atrium"].includes(kind))&&flatRoof&&spanX>4&&spanZ>4){
+        const rows=Math.max(1,Math.min(4,Math.floor((spanZ-1)/2.1))),cols=Math.max(1,Math.min(6,Math.floor((spanX-1)/2.4)));
+        for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+          const x=minX+.9+col*2.4,z=minZ+.8+row*2.1;
+          if(!insideFootprint(x,z,pts))continue;
+          dummy.position.set(x,roofY+.14,z);dummy.rotation.set(0,0,0);dummy.scale.set(2.12,.12,1.82);dummy.updateMatrix();skylightMatrices.push(dummy.matrix.clone());
+          for(const side of [-1,1]){
+            dummy.position.set(x,roofY+.22,z+side*.9);dummy.scale.set(2.12,.055,.055);dummy.updateMatrix();skylightFrameMatrices.push(dummy.matrix.clone());
+            dummy.position.set(x+side*1.04,roofY+.22,z);dummy.scale.set(.055,.055,1.82);dummy.updateMatrix();skylightFrameMatrices.push(dummy.matrix.clone());
+          }
+          dummy.position.set(x,roofY+.22,z);dummy.scale.set(.055,.055,1.82);dummy.updateMatrix();skylightFrameMatrices.push(dummy.matrix.clone());
+        }
+      }
+    }
     // Thin fascia/eave trim helps pitched roofs read as complete structures.
     if(["gabled","gable","hipped","hip","pyramidal","skillion","shed"].includes(roofShape)){
       for(let edge=0;edge<pts.length;edge++){
@@ -913,14 +1093,32 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
     }
     for(let i=0;i<pts.length;i++){
       const a=pts[i],b=pts[(i+1)%pts.length],base=wallVertex;
-      const topA=roofBoundaryY[i],topB=roofBoundaryY[(i+1)%pts.length];
+      const topA=roofBoundaryY[i],topB=roofBoundaryY[(i+1)%pts.length],edgeLength=Math.hypot(b.x-a.x,b.z-a.z);
       wallPos.push(a.x,ground,a.z,b.x,ground,b.z,b.x,topB,b.z,a.x,topA,a.z);
+      wallBatch.uvs.push(0,0,edgeLength*.34,0,edgeLength*.34,(topB-ground)*.34,0,(topA-ground)*.34);
       for(let k=0;k<4;k++)pushColour(wallCol,wall);
       wallIdx.push(base,base+1,base+2,base,base+2,base+3);wallVertex+=4;
     }
     }
     if(gableIdx.length){
       // Gable end walls are appended from the per-building temporary section below.
+    }
+    // Dedicated louver pass for industrial buildings; it does not create domestic-style windows.
+    if(buildCloseDetails&&styles.facade==="facadeLouver"){
+      const outward=polygonArea(pts)>=0?1:-1;
+      for(let edge=0;edge<pts.length;edge++){
+        const a=pts[edge],b=pts[(edge+1)%pts.length],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+        if(len<4)continue;
+        const nx=dz/len*outward,nz=-dx/len*outward,yaw=Math.atan2(nx,nz);
+        const rows=Math.max(4,Math.min(16,Math.round(h/.42))),cols=Math.max(1,Math.min(18,Math.floor(len/1.35)));
+        for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+          const t=(col+.5)/cols,y=ground+.42+row*.42;
+          if(y>ground+h-.20)continue;
+          dummy.position.set(a.x+dx*t+nx*.13,y,a.z+dz*t+nz*.13);
+          dummy.rotation.set(0,yaw,0);dummy.scale.set(Math.min(1.25,len/cols*.9),.045,.12);dummy.updateMatrix();
+          louverMatrices.push(dummy.matrix.clone());
+        }
+      }
     }
     // Simple facade apertures: repeat windows by floor and orient them to each wall.
     if(buildCloseDetails&&!["industrial","warehouse","factory","shed","garage","farm_auxiliary"].includes(kind)){
@@ -948,6 +1146,20 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
         if(len<3.2)continue;
         let nx=dz/len*outward,nz=-dx/len*outward;
         const yaw=Math.atan2(nx,nz),slots=Math.max(1,Math.min(4,Math.floor(len/4.4)));
+        if(styles.facade==="facadeLouver"&&len>5){
+          const slatRows=Math.max(3,Math.min(14,Math.round(h/.48)));
+          for(let row=0;row<slatRows;row++){
+            const y=ground+.55+row*.42;
+            if(y>ground+h-.25)break;
+            const count=Math.max(1,Math.min(14,Math.floor(len/1.4)));
+            for(let slat=0;slat<count;slat++){
+              const t=(slat+.5)/count;
+              dummy.position.set(a.x+dx*t+nx*.12,y,a.z+dz*t+nz*.12);
+              dummy.rotation.set(0,yaw,0);dummy.scale.set(Math.min(1.35,len/count*.86),.045,.11);dummy.updateMatrix();
+              louverMatrices.push(dummy.matrix.clone());
+            }
+          }
+        }
         for(let floor=0;floor<floors;floor++){
           const wy=ground+floor*floorHeight+Math.min(1.55,floorHeight*.5);
           if(wy+1.05>ground+h-.35)continue;
@@ -967,6 +1179,12 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
         const a=pts[frontEdge],b=pts[(frontEdge+1)%pts.length],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz),nx=dz/len*outward,nz=-dx/len*outward,yaw=Math.atan2(nx,nz);
         dummy.position.set((a.x+b.x)*.5+nx*.08,ground+1.05,(a.z+b.z)*.5+nz*.08);
         dummy.rotation.set(0,yaw,0);dummy.scale.set(1,2.1,.14);dummy.updateMatrix();doorMatrices.push(dummy.matrix.clone());
+        if(styles.isCommercial&&(tags.shop||["retail","commercial","supermarket","mall"].includes(kind))){
+          dummy.position.set((a.x+b.x)*.5+nx*.72,ground+2.7,(a.z+b.z)*.5+nz*.72);
+          dummy.rotation.set(0,yaw,0);dummy.scale.set(Math.min(len*.72,7.5),.18,1.15);dummy.updateMatrix();storefrontAwningMatrices.push(dummy.matrix.clone());
+          dummy.position.set((a.x+b.x)*.5+nx*.19,ground+3.55,(a.z+b.z)*.5+nz*.19);
+          dummy.scale.set(Math.min(len*.68,7),.58,.12);dummy.updateMatrix();storefrontSignMatrices.push(dummy.matrix.clone());
+        }
         if(entranceRoad&&entrancePoint&&accessPathAttempts++<(options.maxAccessPaths??48)){
           // Begin outside the selected facade and evaluate several nearby roads.
           // Prefer an existing validated walkway when that creates a shorter shared alley.
@@ -1050,10 +1268,10 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
     buildingCount++;
   }
   if(!detailsOnly){
-    addRoadMesh(group,wallPos,wallIdx,wallCol,"building-facades",{roughness:.94},{name:"concrete",repeat:.30,strength:.68});
-    addRoadMesh(group,roofPos,roofIdx,roofCol,"building-roofs",{roughness:.88},{name:"roof",repeat:.26,strength:.70,projection:"xz"});
+    for(const [style,batch] of wallBatches)addBuildingSurfaceMesh(group,batch,"building-facade-"+style,style);
+    for(const [style,batch] of roofBatches)addBuildingSurfaceMesh(group,batch,"building-roof-"+style,style,.19);
+    for(const [style,batch] of gableBatches)addBuildingSurfaceMesh(group,batch,"building-gable-"+style,style,.19);
     addRoadMesh(group,foundationPos,foundationIdx,foundationCol,"building-foundations",{roughness:1},{name:"rock",repeat:.22,strength:.50});
-    addRoadMesh(group,gablePos,gableIdx,gableCol,"gable-end-walls",{roughness:.94},{name:"concrete",repeat:.30,strength:.68});
   }
   // Access paths are part of the nearby detail overlay as well as a normal
   // full-detail building build, so they remain visible in detail-only LOD.
@@ -1085,6 +1303,35 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
   if(balconyPostMatrices.length){
     const posts=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0x776c5b,roughness:.9}),balconyPostMatrices.length);
     balconyPostMatrices.forEach((m,i)=>posts.setMatrixAt(i,m));posts.instanceMatrix.needsUpdate=true;posts.name="balcony-balusters";closeDetails.add(posts);
+  }
+  if(louverMatrices.length){
+    const louvers=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.louver,louverMatrices.length);
+    louverMatrices.forEach((m,i)=>louvers.setMatrixAt(i,m));louvers.instanceMatrix.needsUpdate=true;louvers.computeBoundingSphere();louvers.name="industrial-facade-louvers";closeDetails.add(louvers);
+  }
+  if(storefrontAwningMatrices.length){
+    const awnings=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.awning,storefrontAwningMatrices.length);
+    storefrontAwningMatrices.forEach((m,i)=>awnings.setMatrixAt(i,m));awnings.instanceMatrix.needsUpdate=true;awnings.computeBoundingSphere();awnings.name="retail-storefront-canopies";closeDetails.add(awnings);
+  }
+  if(storefrontSignMatrices.length){
+    const signs=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.sign,storefrontSignMatrices.length);
+    storefrontSignMatrices.forEach((m,i)=>signs.setMatrixAt(i,m));signs.instanceMatrix.needsUpdate=true;signs.computeBoundingSphere();signs.name="retail-storefront-signboards";closeDetails.add(signs);
+  }
+  if(!detailsOnly){
+    const addRoofInstances=(matrices,name,geometry,material)=>{
+      if(!matrices.length)return;
+      const mesh=new THREE.InstancedMesh(geometry,material,matrices.length);
+      matrices.forEach((matrix,index)=>mesh.setMatrixAt(index,matrix));
+      mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();mesh.name=name;
+      group.add(mesh);
+    };
+    addRoofInstances(solarPanelMatrices,"commercial-solar-panel-arrays",new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.solar);
+    addRoofInstances(solarFrameMatrices,"solar-array-aluminium-frames",new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.frame);
+    addRoofInstances(greenPlanterMatrices,"eco-roof-planter-beds",new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.planter);
+    addRoofInstances(greenPlantMatrices,"eco-roof-low-planting",new THREE.IcosahedronGeometry(1,1),BUILDING_DETAIL_MATERIALS.green);
+    addRoofInstances(hvacUnitMatrices,"commercial-rooftop-hvac",new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.hvac);
+    addRoofInstances(hvacFanMatrices,"rooftop-hvac-fans",new THREE.CylinderGeometry(.5,.5,1,12),BUILDING_DETAIL_MATERIALS.fan);
+    addRoofInstances(skylightMatrices,"glass-atrium-skylights",new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.glass);
+    addRoofInstances(skylightFrameMatrices,"glass-atrium-skylight-frames",new THREE.BoxGeometry(1,1,1),BUILDING_DETAIL_MATERIALS.frame);
   }
   group.add(closeDetails);
   group.userData={buildingCount,sourceBuildingCount:features.length,roadClearanceRemoved:roadClearance.removed,roofCount,foundationSegments,windowCount:windowMatrices.length,doorCount:doorMatrices.length,balconyCount:balconyDeckMatrices.length,roofEaveCount:roofEdgeMatrices.length,accessPathCount:accessRecords.length,sharedPathCount:accessRecords.filter(record=>record.connection==="shared").length,roadLinkedPathCount:accessRecords.filter(record=>record.connection==="road").length,collisionFootprints,accessRecords,closeDetails};

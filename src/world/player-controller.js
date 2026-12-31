@@ -1,7 +1,8 @@
 import * as THREE from "three";
+import {createAvatar,updateAvatarPose} from "./avatar.js?v=3";
 
 const PLAYER_RADIUS = 0.42;
-const EXPLORATION_SPEEDS = [{label:"NORMAL",walk:12,run:24},{label:"FAST",walk:24,run:45},{label:"TURBO",walk:48,run:80}];
+const WALK_SPEED=4.2,RUN_SPEED=7.4,JUMP_IMPULSE=6.6,GRAVITY=18.5;
 const MAX_MOVE_STEP = 0.4;
 const NAV_MAX_DISTANCE = 360;
 const NAV_CELL_LIMIT = 118;
@@ -40,58 +41,55 @@ function distanceToFootprint(x,z,points){
   for(let i=0;i<points.length;i++)distance=Math.min(distance,pointSegmentDistance(x,z,points[i],points[(i+1)%points.length]));
   return pointInPolygon(x,z,points)?0:distance;
 }
-function makeCharacter(){
-  const root=new THREE.Group();
-  root.name="third-person-player";
-  const skin=new THREE.MeshStandardMaterial({color:0xc89168,roughness:.88});
-  const jacket=new THREE.MeshStandardMaterial({color:0x3e6655,roughness:.9});
-  const trousers=new THREE.MeshStandardMaterial({color:0x303a43,roughness:.95});
-  const boots=new THREE.MeshStandardMaterial({color:0x272522,roughness:1});
-  const pack=new THREE.MeshStandardMaterial({color:0x8c6841,roughness:1});
-  const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.34,.72,4,8),jacket);
-  torso.position.y=1.17;torso.castShadow=true;root.add(torso);
-  const head=new THREE.Mesh(new THREE.SphereGeometry(.225,12,10),skin);
-  head.position.y=1.87;head.castShadow=true;root.add(head);
-  const hair=new THREE.Mesh(new THREE.SphereGeometry(.23,12,8,0,Math.PI*2,0,Math.PI*.52),new THREE.MeshStandardMaterial({color:0x26221d,roughness:1}));
-  hair.position.y=1.96;root.add(hair);
-  const backpackMesh=new THREE.Mesh(new THREE.BoxGeometry(.46,.58,.22),pack);
-  backpackMesh.position.set(0,1.2,.34);root.add(backpackMesh);
-  const limbGeo=new THREE.CapsuleGeometry(.115,.48,3,6);
-  const legs=[];
-  for(const side of [-1,1]){
-    const leg=new THREE.Mesh(limbGeo,trousers);
-    leg.position.set(side*.17,.52,0);leg.castShadow=true;root.add(leg);legs.push(leg);
-    const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.095,.48,3,6),jacket);
-    arm.position.set(side*.43,1.2,0);arm.rotation.z=side*.12;root.add(arm);
-    const boot=new THREE.Mesh(new THREE.BoxGeometry(.19,.13,.34),boots);
-    boot.position.set(side*.17,.12,-.055);root.add(boot);
-  }
-  const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,16),new THREE.MeshBasicMaterial({color:0x121713,transparent:true,opacity:.22,depthWrite:false}));
-  shadow.rotation.x=-Math.PI/2;shadow.position.y=.025;root.add(shadow);
-  root.userData.legs=legs;
-  root.traverse(obj=>{if(obj.isMesh){obj.frustumCulled=true;}});
-  return root;
-}
+
 
 export class PlayerController{
   constructor({scene,camera,orbitControls,canvas,onState=()=>{},onNotice=()=>{}}){
     this.scene=scene;this.camera=camera;this.orbitControls=orbitControls;this.canvas=canvas;this.onState=onState;this.onNotice=onNotice;
     this.active=false;this.grid=null;this.terrainMesh=null;this.footprints=[];this.cells=new Map();this.cellSize=32;this.keys=new Set();
-    this.player=null;this.position=new THREE.Vector3();this.yaw=.42;this.pitch=.42;this.drag=null;
+    this.player=null;this.position=new THREE.Vector3();this.yaw=.42;this.pitch=.42;this.drag=null;this.moveVector={x:0,y:0};
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.path=[];this.pathIndex=0;this.routeLine=null;this.destinationMarker=null;
-    this.savedCamera=null;this.elapsed=0;this.lastMove=0;this.speedTier=0;
-    this._down=e=>this.keyDown(e);this._up=e=>this.keyUp(e);this._blur=()=>this.keys.clear();
+    this.savedCamera=null;this.elapsed=0;this.lastMove=0;this.characterType="boy";this.runActive=false;this.sitting=false;this.jumpOffset=0;this.jumpVelocity=0;this.attackUntil=0;
+    this._down=e=>this.keyDown(e);this._up=e=>this.keyUp(e);this._blur=()=>{this.keys.clear();this.setMoveVector(0,0);this.setRunActive(false);};
     this._pointerDown=e=>this.pointerDown(e);this._pointerMove=e=>this.pointerMove(e);this._pointerUp=e=>this.pointerUp(e);
     window.addEventListener("keydown",this._down);window.addEventListener("keyup",this._up);window.addEventListener("blur",this._blur);
     this.canvas.addEventListener("pointerdown",this._pointerDown);window.addEventListener("pointermove",this._pointerMove);window.addEventListener("pointerup",this._pointerUp);
   }
-  getSpeedProfile(){return EXPLORATION_SPEEDS[this.speedTier];}
-  cycleSpeed(){this.speedTier=(this.speedTier+1)%EXPLORATION_SPEEDS.length;return this.getSpeedProfile();}
+  setMoveVector(x,y){
+    const length=Math.hypot(x,y),scale=length>1?1/length:1;
+    this.moveVector={x:x*scale,y:y*scale};
+  }
+  setRunActive(active){this.runActive=!!active;}
+  jump(){
+    if(!this.active||this.sitting||this.jumpOffset>.03||this.jumpVelocity>0)return false;
+    this.jumpVelocity=JUMP_IMPULSE;return true;
+  }
+  toggleSit(){
+    if(!this.active||this.jumpOffset>.08)return this.sitting;
+    this.sitting=!this.sitting;this.keys.clear();this.setMoveVector(0,0);return this.sitting;
+  }
+  attack(){
+    if(!this.active||this.sitting)return false;
+    this.attackUntil=performance.now()+460;return true;
+  }
+  getActionState(){
+    return {moving:this.lastMove>.08,running:this.runActive||this.keys.has("ShiftLeft")||this.keys.has("ShiftRight"),jumping:this.jumpOffset>.03,sitting:this.sitting,attacking:performance.now()<this.attackUntil};
+  }
+  setCharacterType(type){
+    const next=type==="girl"?"girl":"boy";if(next===this.characterType)return;
+    this.characterType=next;
+    if(!this.active||!this.player)return;
+    const old=this.player;this.scene.remove(old);
+    this.player=createAvatar(next);this.player.position.set(this.position.x,this.position.y+this.jumpOffset,this.position.z);
+    this.scene.add(this.player);updateAvatarPose(this.player,this.getActionState(),this.elapsed);
+  }
   keyDown(e){
     if(!this.active||["INPUT","TEXTAREA","SELECT"].includes(e.target?.tagName))return;
     const key=e.code;
     if(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"].includes(key)){this.keys.add(key);e.preventDefault();}
-    if(key==="Escape")this.stop();
+    if(key==="Space"){e.preventDefault();this.jump();}
+    if(key==="KeyC")this.toggleSit();
+    if(key==="KeyF")this.attack();
   }
   keyUp(e){this.keys.delete(e.code);}
   setInput(key,pressed){if(pressed)this.keys.add(key);else this.keys.delete(key);}
@@ -109,8 +107,7 @@ export class PlayerController{
   }
   pointerUp(e){
     if(!this.drag||e.pointerId!==this.drag.id)return;
-    const shouldNavigate=!this.drag.moved;this.drag=null;
-    if(shouldNavigate)this.setDestinationFromScreen(e);
+    this.drag=null;
   }
   configure(grid,footprints=[],terrainMesh=null){
     this.grid=grid;this.terrainMesh=terrainMesh;this.footprints=Array.isArray(footprints)?footprints:[];
@@ -268,7 +265,7 @@ export class PlayerController{
     while(this.pathIndex<this.path.length){
       const target=this.path[this.pathIndex],distance=Math.hypot(target.x-this.position.x,target.z-this.position.z);
       if(distance>1.15){
-        const step=Math.min(this.getSpeedProfile().walk*dt,distance),dx=(target.x-this.position.x)/distance*step,dz=(target.z-this.position.z)/distance*step;
+        const step=Math.min(WALK_SPEED*dt,distance),dx=(target.x-this.position.x)/distance*step,dz=(target.z-this.position.z)/distance*step;
         return {dx,dz};
       }
       this.pathIndex++;
@@ -277,7 +274,7 @@ export class PlayerController{
   }
   rebase(shiftX,shiftZ){
     this.position.x-=shiftX;this.position.z-=shiftZ;
-    if(this.player)this.player.position.copy(this.position);
+    if(this.player)this.player.position.set(this.position.x,this.position.y+this.jumpOffset,this.position.z);
     if(this.savedCamera){
       this.savedCamera.position.x-=shiftX;this.savedCamera.position.z-=shiftZ;
       this.savedCamera.target.x-=shiftX;this.savedCamera.target.z-=shiftZ;
@@ -306,7 +303,7 @@ export class PlayerController{
     const spawn=this.safeSpawn();
     if(!spawn){this.orbitControls.enabled=true;this.savedCamera=null;return false;}
     this.position.set(spawn.x,this.groundHeight(spawn.x,spawn.z),spawn.z);
-    this.player=makeCharacter();this.player.position.copy(this.position);this.scene.add(this.player);
+    this.sitting=false;this.jumpOffset=0;this.jumpVelocity=0;this.runActive=false;this.player=createAvatar(this.characterType);this.player.position.copy(this.position);this.scene.add(this.player);
     this.clearNavigation();
     this.keys.clear();this.active=true;this.orbitControls.enabled=false;
     this.camera.position.set(this.position.x+Math.sin(this.yaw)*11,this.position.y+7.5,this.position.z+Math.cos(this.yaw)*11);
@@ -317,7 +314,8 @@ export class PlayerController{
   stop({restore=true}={}){
     if(!this.active)return;
     this.active=false;this.keys.clear();this.drag=null;this.clearNavigation();
-    if(this.player){this.scene.remove(this.player);this.player.traverse(obj=>{if(obj.isMesh){obj.geometry?.dispose();if(Array.isArray(obj.material))obj.material.forEach(m=>m.dispose());else obj.material?.dispose();}});this.player=null;}
+    if(this.player){this.scene.remove(this.player);this.player=null;}
+    this.setMoveVector(0,0);this.runActive=false;this.sitting=false;this.jumpOffset=0;this.jumpVelocity=0;
     this.orbitControls.enabled=true;
     if(restore&&this.savedCamera){this.camera.position.copy(this.savedCamera.position);this.orbitControls.target.copy(this.savedCamera.target);this.orbitControls.update();}
     this.savedCamera=null;this.onState(false);
@@ -332,17 +330,18 @@ export class PlayerController{
   update(delta){
     if(!this.active||!this.player||!this.grid)return;
     const dt=Math.min(.05,Math.max(0,delta||0));
-    let forward=(this.keys.has("KeyW")||this.keys.has("ArrowUp")?1:0)-(this.keys.has("KeyS")||this.keys.has("ArrowDown")?1:0);
-    let right=(this.keys.has("KeyD")||this.keys.has("ArrowRight")?1:0)-(this.keys.has("KeyA")||this.keys.has("ArrowLeft")?1:0);
+    let forward=(this.keys.has("KeyW")||this.keys.has("ArrowUp")?1:0)-(this.keys.has("KeyS")||this.keys.has("ArrowDown")?1:0)-this.moveVector.y;
+    let right=(this.keys.has("KeyD")||this.keys.has("ArrowRight")?1:0)-(this.keys.has("KeyA")||this.keys.has("ArrowLeft")?1:0)+this.moveVector.x;
+    if(this.sitting){forward=0;right=0;}
     const length=Math.hypot(forward,right);if(length>1){forward/=length;right/=length;}
+    const running=this.runActive||this.keys.has("ShiftLeft")||this.keys.has("ShiftRight");
     let dx=0,dz=0,usingRoute=false;
-    if(length>0){
+    if(length>.001){
       if(this.path.length)this.clearNavigation();
-      const profile=this.getSpeedProfile();
-      const speed=(this.keys.has("ShiftLeft")||this.keys.has("ShiftRight")?profile.run:profile.walk)*dt;
+      const speed=(running?RUN_SPEED:WALK_SPEED)*dt;
       const fx=-Math.sin(this.yaw),fz=-Math.cos(this.yaw),rx=Math.cos(this.yaw),rz=-Math.sin(this.yaw);
       dx=(fx*forward+rx*right)*speed;dz=(fz*forward+rz*right)*speed;
-    }else if(this.path.length){
+    }else if(!this.sitting&&this.path.length){
       const step=this.navigationStep(dt);
       if(step){dx=step.dx;dz=step.dz;usingRoute=true;}
     }
@@ -362,16 +361,18 @@ export class PlayerController{
       this.lastMove=actuallyMoved?Math.min(1,this.lastMove+dt*5):Math.max(0,this.lastMove-dt*5);
       if(actuallyMoved)this.player.rotation.y=Math.atan2(-actualDx,-actualDz);
     }else this.lastMove=Math.max(0,this.lastMove-dt*4);
+    if(this.jumpVelocity!==0||this.jumpOffset>0){
+      this.jumpVelocity-=GRAVITY*dt;this.jumpOffset+=this.jumpVelocity*dt;
+      if(this.jumpOffset<=0){this.jumpOffset=0;this.jumpVelocity=0;}
+    }
     this.elapsed+=dt;
-    const swing=Math.sin(this.elapsed*10)*.42*this.lastMove;
-    this.player.userData.legs[0].rotation.x=swing;
-    this.player.userData.legs[1].rotation.x=-swing;
-    this.player.position.copy(this.position);
-    const distance=11,vertical=3.2+this.pitch*8;
-    const desired=new THREE.Vector3(this.position.x+Math.sin(this.yaw)*distance,this.position.y+vertical,this.position.z+Math.cos(this.yaw)*distance);
+    this.player.position.set(this.position.x,this.position.y+this.jumpOffset,this.position.z);
+    updateAvatarPose(this.player,{moving:this.lastMove>.08,running,sitting:this.sitting,jumping:this.jumpOffset>.08,attacking:performance.now()<this.attackUntil},this.elapsed);
+    const distance=8.6,vertical=3.3+this.pitch*5.2,focusY=this.position.y+this.jumpOffset;
+    const desired=new THREE.Vector3(this.position.x+Math.sin(this.yaw)*distance,focusY+vertical,this.position.z+Math.cos(this.yaw)*distance);
     this.camera.position.lerp(desired,1-Math.exp(-dt*7));
-    this.camera.lookAt(this.position.x,this.position.y+1.28,this.position.z);
-    this.orbitControls.target.set(this.position.x,this.position.y+1.2,this.position.z);
+    this.camera.lookAt(this.position.x,focusY+1.18,this.position.z);
+    this.orbitControls.target.set(this.position.x,focusY+1.12,this.position.z);
   }
   dispose(){
     this.stop();window.removeEventListener("keydown",this._down);window.removeEventListener("keyup",this._up);window.removeEventListener("blur",this._blur);

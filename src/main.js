@@ -2,9 +2,10 @@ import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {formatCoordinate,geoToWorld} from "./core/geo.js?v=2";
 import {geocodePlace} from "./core/data-sources.js?v=8";
-import {PlayerController} from "./world/player-controller.js?v=4";
-import {WorldStreamer,WORLD_RENDER_DISTANCE,EARTH_WORLD_ID} from "./world/world-streamer.js?v=31";
-import {loadSurfaceTextures} from "./world/surface-materials.js?v=7";
+import {PlayerController} from "./world/player-controller.js?v=5";
+import {WorldStreamer,WORLD_RENDER_DISTANCE,WORLD_LOAD_DISTANCE,EARTH_WORLD_ID} from "./world/world-streamer.js?v=33";
+import {loadSurfaceTextures} from "./world/surface-materials.js?v=11";
+import {createAvatar,updateAvatarPose} from "./world/avatar.js?v=3";
 import {EarthWorldMesh} from "./world/earth-world-mesh.js?v=10";
 
 const SAMPLE={lat:29.5826,lon:80.2181,name:"Pithoragarh, Uttarakhand"};
@@ -41,102 +42,49 @@ renderer.toneMappingExposure=1.0;
 $("viewport").appendChild(renderer.domElement);
 const controls=new OrbitControls(camera,renderer.domElement);
 controls.enableDamping=true;controls.dampingFactor=.065;controls.minDistance=90;controls.maxDistance=9500;controls.maxPolarAngle=Math.PI*.49;controls.zoomToCursor=true;controls.target.set(0,0,0);
-let defaultCameraDistance=null,lastZoomReadout=-1;
-function clampZoom(value,min,max){return Math.max(min,Math.min(max,value));}
-function currentZoomPercent(){
-  const distance=camera.position.distanceTo(controls.target),min=controls.minDistance,max=controls.maxDistance;
-  return clampZoom(Math.round(100*Math.log(max/Math.max(min,Math.min(max,distance)))/Math.log(max/min)),0,100);
-}
-function updateZoomUi(){
-  const percent=currentZoomPercent();
-  if(Math.abs(percent-lastZoomReadout)<1)return;
-  lastZoomReadout=percent;
-  const slider=$("zoomRange"),readout=$("zoomReadout");
-  if(slider)slider.value=String(percent);
-  if(readout)readout.textContent=percent+"%";
-}
-function setCameraDistance(distance){
-  const next=clampZoom(distance,controls.minDistance,controls.maxDistance);
-  const direction=camera.position.clone().sub(controls.target);
-  if(direction.lengthSq()<1e-8)direction.set(1,1,1);
-  direction.setLength(next);
-  camera.position.copy(controls.target).add(direction);
-  controls.update();updateZoomUi();
-}
-function zoomBy(factor){setCameraDistance(camera.position.distanceTo(controls.target)*factor);}
-function resetZoom(){setCameraDistance(defaultCameraDistance||Math.min(4200,controls.maxDistance));}
-$("zoomIn").addEventListener("click",()=>zoomBy(.78));
-$("zoomOut").addEventListener("click",()=>zoomBy(1.28));
-$("zoomReset").addEventListener("click",resetZoom);
-$("zoomRange").addEventListener("input",event=>{
-  const percent=clampZoom(Number(event.currentTarget.value),0,100)/100;
-  setCameraDistance(controls.maxDistance*Math.pow(controls.minDistance/controls.maxDistance,percent));
-});
-window.addEventListener("keydown",event=>{
-  if(["INPUT","TEXTAREA","SELECT"].includes(event.target?.tagName))return;
-  if(event.key==="+"||event.key==="="){event.preventDefault();zoomBy(.78);}
-  else if(event.key==="-"||event.key==="_"){event.preventDefault();zoomBy(1.28);}
-  else if(event.key==="0"){event.preventDefault();resetZoom();}
-});
+
 scene.add(new THREE.HemisphereLight(0xe4eee8,0x655f50,1.35));
 const sun=new THREE.DirectionalLight(0xfff0d8,1.45);sun.position.set(-900,1800,1100);scene.add(sun);
 const fill=new THREE.DirectionalLight(0xb4d0e0,.28);fill.position.set(1200,900,-1300);scene.add(fill);
 let activeOrigin=null,activeGrid=null,lastRegionName=SAMPLE.name;
-let fpsFrames=0,fpsStart=performance.now(),previousFrame=fpsStart,activeLodTier=-1;
+let fpsFrames=0,fpsStart=performance.now(),previousFrame=fpsStart;
 let worldStats={loaded:0,rendered:0,buildings:0,roads:0,trees:0};
 const worldStreamer=new WorldStreamer({scene,onStatus:stats=>{
   worldStats=stats;
-  $("statRoads").textContent=String(stats.roads);
-  $("statBuildings").textContent=String(stats.buildings);
-  $("statTrees").textContent=String(stats.trees);
-  if(Number.isFinite(stats.minElevation)&&Number.isFinite(stats.maxElevation))$("statElevation").textContent=Math.round(stats.minElevation)+"–"+Math.round(stats.maxElevation)+" m";
-  $("progressText").textContent=stats.rendered+" nearby sectors rendered · "+stats.loaded+" sectors ready · "+(stats.renderDistance/1000).toFixed(1)+" km render radius";
-  $("engineState").textContent="WORLD "+stats.rendered+" NEAR SECTORS";
-  $("worldSectorReadout").textContent=stats.rendered+" ACTIVE SECTORS";
+  $("engineState").textContent="WORLD ONLINE · "+stats.rendered+" SECTORS";
+  if($("worldSectorReadout"))$("worldSectorReadout").textContent=stats.rendered+" ACTIVE SECTORS";
 },onChange:(grid,footprints,terrainRoot)=>{
   activeGrid=grid;
   if(playerController)playerController.configure(grid,footprints,terrainRoot);
 }});
 const loadedLayers=worldStreamer.layers;
 const playerController=new PlayerController({scene,camera,orbitControls:controls,canvas:renderer.domElement,onNotice:message=>toast(message),onState:(active,info)=>{
-  $("exploreButton").innerHTML=active?'<span class="button-dot"></span> EXIT WALK MODE':'<span class="button-dot"></span> ENTER WALK MODE';
-  $("playerModeText").textContent=active?"ON FOOT":"FREE CAMERA";
-  $("playerPad").hidden=!active;
-  $("speedButton").hidden=!active;
-  $("walkHint").hidden=!active;
+  $("playerModeText").textContent=active?"ROLEPLAY · ON FOOT":"CONNECTING";
   document.body.classList.toggle("player-mode",active);
-  camera.far=active?2450:30000;camera.updateProjectionMatrix();
-  scene.fog.near=active?1250:2600;scene.fog.far=active?2250:6200;
-  if(active&&info?.spawn)toast("Walking mode active. Tap ground to navigate, drag to look, or use WASD.");
-  
+  camera.far=active?2200:30000;camera.updateProjectionMatrix();
+  scene.fog.near=active?850:2600;scene.fog.far=active?2100:6200;
+  if(active&&info?.spawn)toast("Welcome to Earthstream. Use the joystick to move and swipe the world to look around.");
 }});
 
 let remoteTarget=new THREE.Vector3(),remoteYaw=0,lastP2PSendAt=0,lastP2PSequence=0,lastP2PCellCheckAt=0;
 let remotePlayerName="Player",guestSpawnOffsetApplied=false,helloRoomSent=null;
 function cleanPlayerName(){return Array.from(String($("p2pPlayerName")?.value||"Player")).filter(char=>char.charCodeAt(0)>=32).join("").trim().slice(0,24)||"Player";}
-const REMOTE_AVATAR_SHARED={
-  jacket:new THREE.MeshStandardMaterial({color:0x3f87a8,roughness:.9}),
-  skin:new THREE.MeshStandardMaterial({color:0xc9956b,roughness:1}),
-  dark:new THREE.MeshStandardMaterial({color:0x26303a,roughness:1}),
-  bodyGeometry:new THREE.CapsuleGeometry(.31,.72,4,8),
-  headGeometry:new THREE.SphereGeometry(.22,12,9),
-  legsGeometry:new THREE.BoxGeometry(.42,.48,.28)
-};
-function makeRemoteAvatar(name){
-  const root=new THREE.Group();root.name="p2p-remote-player";
-  const body=new THREE.Mesh(REMOTE_AVATAR_SHARED.bodyGeometry,REMOTE_AVATAR_SHARED.jacket);body.position.y=1.14;root.add(body);
-  const head=new THREE.Mesh(REMOTE_AVATAR_SHARED.headGeometry,REMOTE_AVATAR_SHARED.skin);head.position.y=1.82;root.add(head);
-  const legs=new THREE.Mesh(REMOTE_AVATAR_SHARED.legsGeometry,REMOTE_AVATAR_SHARED.dark);legs.position.y=.43;root.add(legs);
+function makeRemoteAvatar(name,characterType="boy"){
+  const root=createAvatar(characterType);root.name="p2p-remote-player";
   const canvas=document.createElement("canvas");canvas.width=512;canvas.height=112;
-  const ctx=canvas.getContext("2d");ctx.fillStyle="rgba(12,20,16,.78)";ctx.fillRect(18,12,476,88);
-  ctx.strokeStyle="rgba(210,226,141,.78)";ctx.lineWidth=3;ctx.strokeRect(18,12,476,88);
-  ctx.fillStyle="#f0f3e9";ctx.font="bold 42px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(name||"Player").slice(0,24),256,57);
+  const ctx=canvas.getContext("2d");
+  if(ctx){
+    ctx.fillStyle="rgba(12,20,16,.78)";ctx.fillRect(18,12,476,88);
+    ctx.strokeStyle="rgba(210,226,141,.78)";ctx.lineWidth=3;ctx.strokeRect(18,12,476,88);
+    ctx.fillStyle="#f0f3e9";ctx.font="bold 42px sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(String(name||"Player").slice(0,24),256,57);
+  }
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   const labelMaterial=new THREE.SpriteMaterial({map:texture,transparent:true,depthTest:false});
   const label=new THREE.Sprite(labelMaterial);
-  label.position.y=2.55;label.scale.set(3.6,.78,1);root.add(label);
-  root.userData.networkMaterials=[REMOTE_AVATAR_SHARED.jacket,REMOTE_AVATAR_SHARED.skin,REMOTE_AVATAR_SHARED.dark];
+  label.position.y=2.48;label.scale.set(3.6,.78,1);root.add(label);
   root.userData.labelTexture=texture;root.userData.labelMaterial=labelMaterial;root.userData.nameLabel=label;
+  root.userData.playerName=String(name||"Player").slice(0,24);
+  root.userData.running=false;root.userData.sitting=false;root.userData.jumping=false;root.userData.attackUntil=0;
   return root;
 }
 function removeRemoteAvatar(peerId=null){
@@ -175,11 +123,15 @@ function handleP2PPacket(packet,meta={}){
     const x=absolute.x-worldStreamer.anchorWorld.x,z=worldStreamer.anchorWorld.y-absolute.y,y=elevation-(worldStreamer.worldBase||0);
     const distance=Math.hypot(x,z),visibilityRadius=(activeGrid?.radius||1600)+120;
     if(distance>visibilityRadius){if(remotePlayers.has(peerId)){removeRemoteAvatar(peerId);updateP2PRoster();}return;}
+    const characterType=packet.character==="girl"?"girl":"boy";
     let avatar=remotePlayers.get(peerId);
-    if(!avatar){avatar=makeRemoteAvatar(name);avatar.userData.peerId=peerId;avatar.userData.playerName=name;avatar.userData.target=new THREE.Vector3(x,y,z);avatar.userData.targetYaw=yaw;avatar.userData.lastSequence=0;avatar.userData.samples=[];avatar.userData.renderTarget=new THREE.Vector3(x,y,z);avatar.userData.lastSampleReceiveAt=0;avatar.userData.sampleGapAverage=40;avatar.userData.sampleJitter=0;avatar.position.set(x,y,z);scene.add(avatar);remotePlayers.set(peerId,avatar);appendP2PChat("SYSTEM",name+" joined the nearby area.");updateP2PRoster();}
+    if(avatar&&avatar.userData.characterType!==characterType){removeRemoteAvatar(peerId);avatar=null;}
+    if(!avatar){avatar=makeRemoteAvatar(name,characterType);avatar.userData.peerId=peerId;avatar.userData.playerName=name;avatar.userData.target=new THREE.Vector3(x,y,z);avatar.userData.targetYaw=yaw;avatar.userData.lastSequence=0;avatar.userData.samples=[];avatar.userData.renderTarget=new THREE.Vector3(x,y,z);avatar.userData.lastSampleReceiveAt=0;avatar.userData.sampleGapAverage=40;avatar.userData.sampleJitter=0;avatar.position.set(x,y,z);scene.add(avatar);remotePlayers.set(peerId,avatar);appendP2PChat("SYSTEM",name+" joined the nearby area.");updateP2PRoster();}
     if(sequence&&sequence<=avatar.userData.lastSequence)return;
     const receivedAt=performance.now(),position=new THREE.Vector3(x,y,z);
     avatar.userData.target.copy(position);avatar.userData.targetYaw=yaw;avatar.userData.moving=!!packet.moving;
+    avatar.userData.running=!!packet.running;avatar.userData.sitting=!!packet.sitting;avatar.userData.jumping=!!packet.jumping;
+    if(packet.attacking)avatar.userData.attackUntil=performance.now()+420;
     avatar.userData.lastPacketAt=Date.now();avatar.userData.playerName=name;
     const samples=avatar.userData.samples||(avatar.userData.samples=[]);
     const sourceClock=meta.clockSynced===true;
@@ -230,57 +182,74 @@ function sendP2PChat(){
 }
 $("p2pSendChat").addEventListener("click",sendP2PChat);
 $("p2pChatInput").addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();sendP2PChat();}});
-$("speedButton").addEventListener("click",()=>{
-  const profile=playerController.cycleSpeed();
-  $("speedButton").textContent="SPEED · "+profile.label+" "+profile.walk+" M/S";
-  toast("Exploration speed: "+profile.label+" ("+profile.walk+" m/s walking, "+profile.run+" m/s running)");
+let savedCharacter="boy";
+try{savedCharacter=localStorage.getItem("earthstream-character")==="girl"?"girl":"boy";}catch{}
+$("characterSelect").value=savedCharacter;playerController.setCharacterType(savedCharacter);
+$("characterSelect").addEventListener("change",()=>{
+  const type=$("characterSelect").value==="girl"?"girl":"boy";
+  playerController.setCharacterType(type);
+  try{localStorage.setItem("earthstream-character",type);}catch{}
 });
 $("menuToggle").addEventListener("click",()=>{
   const open=document.body.classList.toggle("menu-open");
   $("menuToggle").setAttribute("aria-expanded",String(open));
+  if(open){joystickPointer=null;movementStick.style.transform="translate(-50%,-50%)";playerController.setMoveVector(0,0);playerController.setRunActive(false);$("runButton").setAttribute("aria-pressed","false");}
 });
-$("exploreButton").addEventListener("click",()=>{
-  if(playerController.active){playerController.stop();return;}
-  if(!activeGrid){toast("Load a region before entering walking mode.");return;}
-  const started=playerController.start(activeGrid,worldStreamer.getCollisionFootprints(),worldStreamer.getTerrainRoot());
-  if(!started)toast("No safe spawn position found in this area.");
+$("runButton").addEventListener("click",()=>{
+  const active=!playerController.runActive;playerController.setRunActive(active);
+  $("runButton").setAttribute("aria-pressed",String(active));
 });
-for(const button of document.querySelectorAll("[data-player-key]")){
-  const key=button.dataset.playerKey;
-  const release=event=>{event.preventDefault();playerController.setInput(key,false);};
-  button.addEventListener("pointerdown",event=>{event.preventDefault();playerController.setInput(key,true);button.setPointerCapture?.(event.pointerId);});
-  button.addEventListener("pointerup",release);
-  button.addEventListener("pointercancel",release);
-  button.addEventListener("lostpointercapture",()=>playerController.setInput(key,false));
+$("jumpButton").addEventListener("click",()=>playerController.jump());
+$("sitButton").addEventListener("click",()=>{
+  const sitting=playerController.toggleSit();
+  $("sitButton").setAttribute("aria-pressed",String(sitting));
+  $("sitButton").querySelector("small").textContent=sitting?"STAND":"SIT";
+});
+$("fireButton").addEventListener("click",()=>playerController.attack());
+
+const movementPad=$("movementPad"),movementStick=$("movementStick");
+let joystickPointer=null;
+function updateJoystick(event){
+  if(!movementPad||joystickPointer!==event.pointerId)return;
+  const rect=movementPad.getBoundingClientRect(),cx=rect.left+rect.width*.5,cy=rect.top+rect.height*.5;
+  const radius=rect.width*.34,dx=event.clientX-cx,dy=event.clientY-cy,length=Math.hypot(dx,dy),scale=length>radius?radius/length:1;
+  const x=dx*scale,y=dy*scale;
+  movementStick.style.transform=`translate(calc(-50% + ${x}px),calc(-50% + ${y}px))`;
+  playerController.setMoveVector(x/radius,y/radius);
 }
+function releaseJoystick(event){
+  if(joystickPointer!==event.pointerId)return;
+  joystickPointer=null;playerController.setMoveVector(0,0);
+  movementStick.style.transform="translate(-50%,-50%)";
+}
+movementPad.addEventListener("pointerdown",event=>{
+  event.preventDefault();joystickPointer=event.pointerId;movementPad.setPointerCapture?.(event.pointerId);updateJoystick(event);
+});
+movementPad.addEventListener("pointermove",updateJoystick);
+movementPad.addEventListener("pointerup",releaseJoystick);
+movementPad.addEventListener("pointercancel",releaseJoystick);
+movementPad.addEventListener("lostpointercapture",releaseJoystick);
 
 function progress(percent,message){
-  $("progressBar").style.width=Math.max(0,Math.min(100,percent))+"%";
-  $("progressText").textContent=message;
-  $("engineState").textContent=message.toUpperCase().slice(0,38);
+  const bar=$("progressBar"),label=$("progressText");
+  if(bar)bar.style.width=Math.max(0,Math.min(100,percent))+"%";
+  if(label)label.textContent=message;
+  const state=$("engineState");if(state)state.textContent=message.toUpperCase().slice(0,38);
 }
 function toast(message){
   const node=$("toast");node.textContent=message;node.classList.add("show");
   clearTimeout(toast.timer);toast.timer=setTimeout(()=>node.classList.remove("show"),4200);
 }
 function setStatus(text){$("statusPill").textContent=text.toUpperCase().slice(0,16);}
-function applyLayerVisibility(){
-  worldStreamer.setLayerVisible("terrain",$("layerTerrain").checked);
-  worldStreamer.setLayerVisible("roads",$("layerRoads").checked);
-  worldStreamer.setLayerVisible("buildings",$("layerBuildings").checked);
-  worldStreamer.setLayerVisible("vegetation",$("layerVegetation").checked);
-}
 function updateWorldLod(){
-  const distance=camera.position.distanceTo(controls.target);
-  const tier=distance<950?2:distance<1850?1:0;
-  activeLodTier=tier;
+  const focus=playerController.active?playerController.position:controls.target;
   for(const chunk of worldStreamer.chunks.values()){
+    const distance=worldStreamer.distanceToChunk(chunk,focus.x,focus.z);
+    const tier=distance<360?2:distance<1150?1:0;
     chunk.lodTier=tier;
-    // Traverse meshes only when this sector first appears or the LOD tier changes.
-    // Newly-created nearby detail overlays get a cheap visibility check each frame.
     if(chunk.lodAppliedTier!==tier){
       chunk.placements.buildings?.traverse(child=>{
-        if(child.userData?.closeDetails)child.userData.closeDetails.visible=tier>=1;
+        if(child.userData?.closeDetails)child.userData.closeDetails.visible=tier>=2;
       });
       chunk.placements.roads?.traverse(child=>{
         if(child.userData?.closeDetails)child.userData.closeDetails.visible=tier>=2;
@@ -288,72 +257,120 @@ function updateWorldLod(){
       chunk.lodAppliedTier=tier;
     }
     const nearbyBuildingDetails=chunk.placements.buildingDetails;
-    if(nearbyBuildingDetails)nearbyBuildingDetails.visible=tier>=1;
+    if(nearbyBuildingDetails)nearbyBuildingDetails.visible=tier>=2;
   }
-  const label=tier===2?"CLOSE · FULL":tier===1?"MID · FACADE":"FAR · LIGHT";
-  const node=$("detailLodReadout");if(node)node.textContent=label;
 }
 function setCameraFor(grid){
   const centre=grid.heightAt(0,0)-grid.base;
   controls.target.set(0,Number.isFinite(centre)?centre:0,0);
-  camera.position.set(1000,1100,1000);
-  camera.lookAt(controls.target);controls.update();
-  defaultCameraDistance=camera.position.distanceTo(controls.target);activeLodTier=-1;updateZoomUi();updateWorldLod();
+  camera.position.set(0,Number.isFinite(centre)?centre+5:5,9);
+  camera.lookAt(controls.target);controls.update();updateWorldLod();
 }
-const miniMapCanvas=$("miniMap");
-const miniMapContext=miniMapCanvas?.getContext("2d");
+const miniMapCanvas=$("miniMap"),miniMapContext=miniMapCanvas?.getContext("2d");
+const fullMapCanvas=$("fullMap"),fullMapContext=fullMapCanvas?.getContext("2d");
 const MINI_MAP_RANGE=650;
-let lastMiniMapAt=0;
-function drawMiniMap(now,focus){
-  if(!miniMapContext||!focus||now-lastMiniMapAt<250)return;
-  lastMiniMapAt=now;
-  const ctx=miniMapContext,size=miniMapCanvas.width,c=size*.5,scale=size/(MINI_MAP_RANGE*2);
-  const px=(x)=>c+(x-focus.x)*scale,py=(z)=>c+(z-focus.z)*scale;
-  ctx.clearRect(0,0,size,size);
-  ctx.fillStyle="#13251c";ctx.fillRect(0,0,size,size);
-  ctx.save();ctx.beginPath();ctx.arc(c,c,size*.495,0,Math.PI*2);ctx.clip();
-  ctx.strokeStyle="rgba(192,213,181,.13)";ctx.lineWidth=1;
-  for(const fraction of [.33,.66]){ctx.beginPath();ctx.arc(c,c,size*fraction*.5,0,Math.PI*2);ctx.stroke();}
-  ctx.beginPath();ctx.moveTo(c,0);ctx.lineTo(c,size);ctx.moveTo(0,c);ctx.lineTo(size,c);ctx.stroke();
-  const chunks=[...worldStreamer.chunks.values()];
-  for(const chunk of chunks){
-    if(!chunk.data||Math.abs(chunk.offsetX-focus.x)>MINI_MAP_RANGE+1600||Math.abs(chunk.offsetZ-focus.z)>MINI_MAP_RANGE+1600)continue;
+let activeMapRange=Math.max(WORLD_LOAD_DISTANCE,WORLD_RENDER_DISTANCE),mapOpen=false,lastMiniMapAt=0,lastFullMapAt=0;
+const mapRangeLabel=range=>range*2>=1000?(range*2/1000).toFixed(1)+" KM":Math.round(range*2)+" M";
+function drawMapCanvas(canvas,focus,range,circular=false,showNames=false){
+  const ctx=canvas?.getContext("2d");if(!ctx||!focus)return;
+  const width=canvas.width,height=canvas.height,cx=width*.5,cy=height*.5,scale=Math.min(width,height)/(range*2);
+  const px=x=>cx+(x-focus.x)*scale,py=z=>cy+(z-focus.z)*scale;
+  ctx.clearRect(0,0,width,height);ctx.fillStyle="#14251b";ctx.fillRect(0,0,width,height);
+  ctx.save();
+  if(circular){ctx.beginPath();ctx.arc(cx,cy,Math.min(width,height)*.493,0,Math.PI*2);ctx.clip();}
+  ctx.strokeStyle="rgba(190,211,180,.12)";ctx.lineWidth=1;
+  for(const fraction of [.25,.5,.75]){
+    ctx.beginPath();ctx.arc(cx,cy,Math.min(width,height)*fraction*.5,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.beginPath();ctx.moveTo(cx,0);ctx.lineTo(cx,height);ctx.moveTo(0,cy);ctx.lineTo(width,cy);ctx.stroke();
+  for(const chunk of worldStreamer.chunks.values()){
+    if(!chunk.data||worldStreamer.distanceToChunk(chunk,focus.x,focus.z)>range+80)continue;
     const features=chunk.data.features||{};
     for(const area of features.areas||[]){
-      if(area.type!=="water"||area.points.length<3)continue;
+      if(!area.points||area.points.length<3)continue;
+      const type=area.type||"";
+      if(type!=="water"&&type!=="forest"&&type!=="grassland"&&type!=="scrub"&&type!=="park")continue;
       ctx.beginPath();
-      area.points.forEach((p,i)=>{const x=px(p.x+chunk.offsetX),y=py(p.z+chunk.offsetZ);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
-      ctx.closePath();ctx.fillStyle="rgba(76,153,170,.55)";ctx.fill();
+      area.points.forEach((point,i)=>{
+        const x=px(point.x+chunk.offsetX),y=py(point.z+chunk.offsetZ);
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      });
+      ctx.closePath();
+      ctx.fillStyle=type==="water"?"rgba(69,150,172,.66)":type==="forest"?"rgba(49,104,65,.42)":type==="park"?"rgba(95,143,76,.46)":"rgba(95,130,75,.28)";
+      ctx.fill();
     }
     for(const building of features.buildings||[]){
-      if(building.points.length<3)continue;
+      if(!building.points||building.points.length<3)continue;
       ctx.beginPath();
-      building.points.forEach((p,i)=>{const x=px(p.x+chunk.offsetX),y=py(p.z+chunk.offsetZ);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
-      ctx.closePath();ctx.fillStyle="rgba(213,221,205,.68)";ctx.fill();
+      building.points.forEach((point,i)=>{
+        const x=px(point.x+chunk.offsetX),y=py(point.z+chunk.offsetZ);
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      });
+      ctx.closePath();ctx.fillStyle=showNames?"rgba(216,225,210,.82)":"rgba(213,221,205,.7)";ctx.fill();
     }
     for(const road of features.roads||[]){
-      if(road.points.length<2)continue;
+      if(!road.points||road.points.length<2)continue;
       const type=road.type||"";
       ctx.beginPath();
-      road.points.forEach((p,i)=>{const x=px(p.x+chunk.offsetX),y=py(p.z+chunk.offsetZ);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
+      road.points.forEach((point,i)=>{
+        const x=px(point.x+chunk.offsetX),y=py(point.z+chunk.offsetZ);
+        if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      });
       ctx.lineCap="round";ctx.lineJoin="round";
-      ctx.strokeStyle=["motorway","trunk","primary"].includes(type)?"#e4c58d":"#b7b49c";
-      ctx.lineWidth=["motorway","trunk","primary"].includes(type)?2.6:["secondary","tertiary"].includes(type)?1.8:1.1;
+      ctx.strokeStyle=["motorway","trunk"].includes(type)?"#f0d29a":["primary","secondary"].includes(type)?"#d9c69e":"#b8b8a9";
+      ctx.lineWidth=Math.max(showNames?1.25:.8,["motorway","trunk"].includes(type)?3.0*scale*3:["primary","secondary"].includes(type)?2.2*scale*3:1.2*scale*3);
       ctx.stroke();
     }
   }
+  for(const avatar of remotePlayers.values()){
+    const position=avatar.position;if(Math.hypot(position.x-focus.x,position.z-focus.z)>range)continue;
+    const x=px(position.x),y=py(position.z);
+    ctx.save();ctx.translate(x,y);ctx.rotate(avatar.rotation.y);
+    ctx.beginPath();ctx.moveTo(0,-7);ctx.lineTo(4.5,4);ctx.lineTo(0,2);ctx.lineTo(-4.5,4);ctx.closePath();
+    ctx.fillStyle="#ff796d";ctx.strokeStyle="#351d1a";ctx.lineWidth=1.2;ctx.fill();ctx.stroke();ctx.restore();
+    if(showNames){ctx.font="600 11px sans-serif";ctx.textAlign="left";ctx.fillStyle="#f5d9d3";ctx.fillText(String(avatar.userData.playerName||"Player").slice(0,16),x+7,y-6);}
+  }
   ctx.restore();
-  ctx.strokeStyle="rgba(216,231,211,.5)";ctx.lineWidth=2;ctx.beginPath();ctx.arc(c,c,size*.493,0,Math.PI*2);ctx.stroke();
-  const direction=new THREE.Vector3();camera.getWorldDirection(direction);
-  const heading=Math.atan2(direction.x,-direction.z);
-  ctx.save();ctx.translate(c,c);ctx.rotate(heading);
-  ctx.beginPath();ctx.moveTo(0,-10);ctx.lineTo(7,8);ctx.lineTo(0,5);ctx.lineTo(-7,8);ctx.closePath();
+  if(circular){
+    ctx.strokeStyle="rgba(216,231,211,.54)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(cx,cy,Math.min(width,height)*.493,0,Math.PI*2);ctx.stroke();
+  }
+  const localHeading=playerController.player?.rotation.y??playerController.yaw;
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(localHeading);
+  ctx.beginPath();ctx.moveTo(0,-(showNames?15:10));ctx.lineTo(showNames?9:7,showNames?10:8);ctx.lineTo(0,showNames?6:5);ctx.lineTo(showNames?-9:-7,showNames?10:8);ctx.closePath();
   ctx.fillStyle="#e2edaa";ctx.strokeStyle="#172318";ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
+  if(showNames){
+    ctx.fillStyle="#f3f4e7";ctx.font="700 10px sans-serif";ctx.fillText("YOU",cx+10,cy-12);
+  }
 }
+function drawMiniMap(now,focus){
+  if(!miniMapCanvas||!focus)return;
+  if(now-lastMiniMapAt>=220){drawMapCanvas(miniMapCanvas,focus,MINI_MAP_RANGE,true,false);lastMiniMapAt=now;}
+  if(mapOpen&&fullMapCanvas&&now-lastFullMapAt>=420){
+    drawMapCanvas(fullMapCanvas,focus,activeMapRange,false,true);lastFullMapAt=now;
+  }
+}
+function setMapRange(next){
+  activeMapRange=Math.max(500,Math.min(WORLD_LOAD_DISTANCE+1800,next));
+  $("fullMapRange").textContent=mapRangeLabel(activeMapRange)+" DIAMETER";
+  lastFullMapAt=0;
+}
+function openFullMap(){
+  mapOpen=true;$("fullMapModal").hidden=false;setMapRange(activeMapRange);
+  joystickPointer=null;playerController.setMoveVector(0,0);playerController.setRunActive(false);
+  movementStick.style.transform="translate(-50%,-50%)";$("runButton").setAttribute("aria-pressed","false");
+  lastFullMapAt=0;
+}
+function closeFullMap(){mapOpen=false;$("fullMapModal").hidden=true;}
+$("openMapButton").addEventListener("click",openFullMap);
+$("closeMapButton").addEventListener("click",closeFullMap);
+$("mapZoomIn").addEventListener("click",()=>setMapRange(activeMapRange*.72));
+$("mapZoomOut").addEventListener("click",()=>setMapRange(activeMapRange*1.35));
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&mapOpen)closeFullMap();});
 async function loadRegion(place,name){
   removeRemoteAvatar();
   playerController.stop({restore:false});
-  activeGrid=null;$("exploreButton").disabled=true;
+  activeGrid=null;
   $("searchForm").querySelector("button").disabled=true;$("locateButton").disabled=true;$("sampleButton").disabled=true;
   const origin={lat:Number(place.lat),lon:Number(place.lon)};
   p2pSession.setLocation(origin.lat,origin.lon).catch(error=>console.warn("P2P area change:",error));
@@ -367,17 +384,15 @@ async function loadRegion(place,name){
     activeOrigin=worldStreamer.getAnchor();
     activeGrid=worldStreamer.getWorldGrid();
     playerController.configure(activeGrid,worldStreamer.getCollisionFootprints(),worldStreamer.getTerrainRoot());
-    setCameraFor(activeGrid);applyLayerVisibility();
-    const centreGrid=started.chunk.data.grid;
-    $("statElevation").textContent=Number.isFinite(centreGrid.min)&&Number.isFinite(centreGrid.max)?Math.round(centreGrid.min)+"–"+Math.round(centreGrid.max)+" m":"Unavailable";
-    $("statBuildings").title="Building footprints are loaded per nearby world sector.";
-    $("statTrees").title="Vegetation instances are generated only for nearby rendered sectors.";
+    setCameraFor(activeGrid);
+    const entered=playerController.start(activeGrid,worldStreamer.getCollisionFootprints(),worldStreamer.getTerrainRoot());
+    if(!entered)throw new Error("No safe on-foot spawn point could be found in this area.");
     const address=worldStreamer.worldAddress(0,0);
     $("coordinateReadout").title=EARTH_WORLD_ID+" · chunk "+address.chunkX+":"+address.chunkY;
-    progress(100,"Shared world "+EARTH_WORLD_ID+" · "+WORLD_RENDER_DISTANCE+" m render radius · sectors stream as the player moves.");
+    progress(100,"World ready. Nearby sectors stream around your character.");
     setStatus("World online");
-    $("searchForm").querySelector("button").disabled=false;$("locateButton").disabled=false;$("sampleButton").disabled=false;$("exploreButton").disabled=false;
-    toast("World anchored. Nearby sectors are streaming; distant geometry stays unloaded.");
+    $("searchForm").querySelector("button").disabled=false;$("locateButton").disabled=false;$("sampleButton").disabled=false;
+    toast("You are now in the world. Move with the joystick and open the local map to navigate.");
   }catch(error){
     console.error("World initialisation failed:",error);
     setStatus("Load failed");progress(0,error.message||"Could not load the selected world sector.");
@@ -407,7 +422,6 @@ $("locateButton").addEventListener("click",()=>{
     {enableHighAccuracy:false,maximumAge:60000,timeout:15000}
   );
 });
-for(const id of ["layerTerrain","layerRoads","layerBuildings","layerVegetation"])$(id).addEventListener("change",applyLayerVisibility);
 function updateRenderScale(next){
   const clamped=Math.max(MIN_PIXEL_RATIO,Math.min(BASE_PIXEL_RATIO,next));
   if(Math.abs(clamped-activePixelRatio)<.015)return;
@@ -449,9 +463,10 @@ renderer.setAnimationLoop(()=>{
     const sendInterval=moving?(directPeerLoad>=9?56:directPeerLoad>=6?48:40):200;
     if(now-lastP2PSendAt>=sendInterval){
       const position=playerController.position,address=worldStreamer.worldAddress(position.x,position.z);
-      const elevation=worldStreamer.sampleHeight(position.x,position.z);
+      const action=playerController.getActionState();
+      const elevation=worldStreamer.sampleHeight(position.x,position.z)+(playerController.jumpOffset||0);
       if(Number.isFinite(elevation)){
-        p2pSession.send({type:"state",sequence:++lastP2PSequence,sentAt:Date.now(),name:cleanPlayerName(),lat:address.latitude,lon:address.longitude,elevation,yaw:playerController.player?.rotation.y??playerController.yaw,moving});
+        p2pSession.send({type:"state",sequence:++lastP2PSequence,sentAt:Date.now(),name:cleanPlayerName(),character:playerController.characterType,lat:address.latitude,lon:address.longitude,elevation,yaw:playerController.player?.rotation.y??playerController.yaw,moving:action.moving,running:action.running,jumping:action.jumping,sitting:action.sitting,attacking:action.attacking});
         lastP2PSendAt=now;
       }
     }
@@ -489,14 +504,15 @@ renderer.setAnimationLoop(()=>{
     // smoothing filter is applied (double filtering caused visible micro-shimmer).
     avatar.position.copy(renderTarget);
     avatar.rotation.y=targetYaw;
+    updateAvatarPose(avatar,{moving:avatar.userData.moving,running:avatar.userData.running,sitting:avatar.userData.sitting,jumping:avatar.userData.jumping,attacking:avatar.userData.attackUntil>now},now/1000);
   }
   drawMiniMap(now,focus);
-  updateZoomUi();updateWorldLod();renderer.render(scene,camera);
+  updateWorldLod();renderer.render(scene,camera);
   fpsFrames++;
   if(now-fpsStart>1600){
     const fps=Math.round(fpsFrames*1000/(now-fpsStart));
     $("fpsReadout").textContent=fps+" FPS";
-    $("engineState").textContent="ENGINE ONLINE · "+fps+" FPS";
+    $("engineState").textContent="EARTHSTREAM WORLD · ONLINE";
     if(fps<30){lowFpsSamples++;highFpsSamples=0;if(lowFpsSamples>=2){updateRenderScale(activePixelRatio-.1);lowFpsSamples=0;}}
     else if(fps>52){highFpsSamples++;lowFpsSamples=0;if(highFpsSamples>=3){updateRenderScale(activePixelRatio+.04);highFpsSamples=0;}}
     else{lowFpsSamples=0;highFpsSamples=0;}
@@ -504,10 +520,10 @@ renderer.setAnimationLoop(()=>{
   }
 });
 async function bootEarthstream(){
-  const mobile=matchMedia("(pointer: coarse)").matches;
-  document.body.classList.toggle("menu-open",!mobile);
-  $("menuToggle").setAttribute("aria-expanded",String(!mobile));
-  $("miniMapRange").textContent=(MINI_MAP_RANGE*2)+" M";
+  document.body.classList.remove("menu-open");
+  $("menuToggle").setAttribute("aria-expanded","false");
+  $("miniMapRange").textContent=mapRangeLabel(MINI_MAP_RANGE);
+  setMapRange(activeMapRange);
   progress(3,"Loading local surface material library…");
   await loadSurfaceTextures(renderer);
   progress(5,"Connecting to streamed Earth sectors…");
