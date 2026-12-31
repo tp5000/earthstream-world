@@ -6,19 +6,41 @@ const RELEVANT_LANDUSE = new Set(["forest","shrubbery","grass","meadow","orchard
 const RELEVANT_LEISURE = new Set(["park","garden"]);
 
 export async function onRequestGet({request, waitUntil}) {
+  const incomingUrl = new URL(request.url);
+  const values = String(incomingUrl.searchParams.get("bbox") || "").split(",").map(Number);
+  let cacheRequest = request;
+  if (values.length === 4 && values.every(Number.isFinite)) {
+    const [west, south, east, north] = values;
+    const width = east - west, height = north - south;
+    if (west >= -180 && east <= 180 && south >= -85 && north <= 85 && width > 0 && height > 0 && width <= .25 && height <= .25 && width * height <= .04) {
+      const step = .005;
+      const snapped = [
+        Math.max(-180, Math.floor(west / step) * step),
+        Math.max(-85, Math.floor(south / step) * step),
+        Math.min(180, Math.ceil(east / step) * step),
+        Math.min(85, Math.ceil(north / step) * step)
+      ];
+      const snappedWidth = snapped[2] - snapped[0], snappedHeight = snapped[3] - snapped[1];
+      if (snappedWidth > 0 && snappedHeight > 0 && snappedWidth <= .25 && snappedHeight <= .25 && snappedWidth * snappedHeight <= .04) {
+        incomingUrl.searchParams.set("bbox", snapped.map(value => value.toFixed(5)).join(","));
+        cacheRequest = new Request(incomingUrl.toString(), request);
+      }
+    }
+  }
   const cache = globalThis.caches?.default;
   if (cache) {
     try {
-      const cached = await cache.match(request);
+      const cached = await cache.match(cacheRequest);
       if (cached) return cached;
     } catch (error) {
       console.warn("OSM cache read failed:", error?.message || error);
     }
   }
-  const req={query:Object.fromEntries(new URL(request.url).searchParams)};
+  const req={query:Object.fromEntries(new URL(cacheRequest.url).searchParams)};
   const headers = new Headers({"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});
   const res={statusCode:200,status(n){this.statusCode=n;return this;},json(body){
     if(this.statusCode===200)headers.set("Cache-Control","public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    else if(this.statusCode===502)headers.set("Retry-After","60");
     return new Response(JSON.stringify(body),{status:this.statusCode,headers});
   }};
   const raw = String(req.query?.bbox || "");
@@ -228,7 +250,7 @@ export async function onRequestGet({request, waitUntil}) {
     attribution:"https://www.openstreetmap.org/copyright"
   });
   if (cache && response.status === 200) {
-    const write = cache.put(request, response.clone()).catch(error =>
+    const write = cache.put(cacheRequest, response.clone()).catch(error =>
       console.warn("OSM cache write failed:", error?.message || error)
     );
     if (typeof waitUntil === "function") waitUntil(write);
