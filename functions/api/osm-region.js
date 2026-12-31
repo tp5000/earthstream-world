@@ -7,10 +7,10 @@ const RELEVANT_LEISURE = new Set(["park","garden"]);
 
 export async function onRequestGet({request, waitUntil}) {
   const incomingUrl = new URL(request.url);
-  const values = String(incomingUrl.searchParams.get("bbox") || "").split(",").map(Number);
+  const rawBounds = String(incomingUrl.searchParams.get("bbox") || "").split(",").map(Number);
   let cacheRequest = request;
-  if (values.length === 4 && values.every(Number.isFinite)) {
-    const [west, south, east, north] = values;
+  if (rawBounds.length === 4 && rawBounds.every(Number.isFinite)) {
+    const [west, south, east, north] = rawBounds;
     const width = east - west, height = north - south;
     if (west >= -180 && east <= 180 && south >= -85 && north <= 85 && width > 0 && height > 0 && width <= .25 && height <= .25 && width * height <= .04) {
       const step = .005;
