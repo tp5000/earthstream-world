@@ -5,9 +5,22 @@ const RELEVANT_NATURAL = new Set(["water","wood","scrub","heath","grassland"]);
 const RELEVANT_LANDUSE = new Set(["forest","shrubbery","grass","meadow","orchard","farmland","residential"]);
 const RELEVANT_LEISURE = new Set(["park","garden"]);
 
-export async function onRequestGet({request}) {
+export async function onRequestGet({request, waitUntil}) {
+  const cache = globalThis.caches?.default;
+  if (cache) {
+    try {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+    } catch (error) {
+      console.warn("OSM cache read failed:", error?.message || error);
+    }
+  }
   const req={query:Object.fromEntries(new URL(request.url).searchParams)};
-  const res={statusCode:200,status(n){this.statusCode=n;return this;},json(body){return Response.json(body,{status:this.statusCode});}};
+  const headers = new Headers({"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"});
+  const res={statusCode:200,status(n){this.statusCode=n;return this;},json(body){
+    if(this.statusCode===200)headers.set("Cache-Control","public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    return new Response(JSON.stringify(body),{status:this.statusCode,headers});
+  }};
   const raw = String(req.query?.bbox || "");
   const values = raw.split(",").map(Number);
   if (values.length !== 4 || values.some(value => !Number.isFinite(value))) {
@@ -208,10 +221,18 @@ export async function onRequestGet({request}) {
   const selectedWaterways=balancedPick(waterways,maxWaterways);
   const output=[...selectedRoads,...selectedBuildings,...selectedTrees,...selectedAreas,...selectedWaterways];
 
-  return res.json({
+  const response = res.json({
     elements:output,
     stats:{sourceRoads:roads.length,renderRoads:selectedRoads.length,connectedRoads:selectedRoads.length,sourceBuildings:buildings.length,renderBuildings:selectedBuildings.length,sourceTrees:trees.length,renderTrees:selectedTrees.length},
     source:"© OpenStreetMap contributors",
     attribution:"https://www.openstreetmap.org/copyright"
   });
+  if (cache && response.status === 200) {
+    const write = cache.put(request, response.clone()).catch(error =>
+      console.warn("OSM cache write failed:", error?.message || error)
+    );
+    if (typeof waitUntil === "function") waitUntil(write);
+    else await write;
+  }
+  return response;
 }
