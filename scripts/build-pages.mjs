@@ -6,7 +6,7 @@ const output = join(root, "public");
 const origin = (process.env.EARTHSTREAM_ASSET_ORIGIN || "https://earthstream-world.hatchable.site").replace(/\/$/, "");
 const files = JSON.parse(await readFile(join(root, "scripts/assets.json"), "utf8"));
 
-await rm(output, {recursive:true, force:true});
+// Keep uploaded V75 assets; validate each against the manifest before reuse.
 await mkdir(output, {recursive:true});
 await writeFile(join(output, "_headers"), [
   "/assets/*",
@@ -29,6 +29,7 @@ async function fetchFile(entry) {
   const target = resolve(output, relativePath);
   if (!target.startsWith(output + sep)) throw new Error("Unsafe path: " + relativePath);
   await mkdir(dirname(target), {recursive:true});
+  try { const local = await readFile(target); if (local.byteLength === expectedBytes) { completed++; return; } } catch {}
   const url = origin + "/" + relativePath.split("/").map(encodeURIComponent).join("/");
   let lastError;
   for (let attempt = 0; attempt < 4; attempt++) {
