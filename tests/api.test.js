@@ -29,3 +29,35 @@ test("upstream failures return uncached 502",async()=>{
     assert.equal(r.headers.get("cache-control"),"no-store");
   } finally { globalThis.fetch=original; }
 });
+
+test("reuses a snapped region response for nearby bounding boxes",async()=>{
+  const originalFetch=globalThis.fetch;
+  const originalCaches=globalThis.caches;
+  const store=new Map();
+  let upstreamCalls=0;
+  globalThis.caches={default:{
+    match:async request=>store.get(request.url)?.clone()||null,
+    put:async(request,response)=>{store.set(request.url,response.clone());}
+  }};
+  globalThis.fetch=async()=>{
+    upstreamCalls++;
+    return Response.json({elements:[
+      {type:"node",id:1,lat:1,lon:1},
+      {type:"node",id:2,lat:1.001,lon:1.001},
+      {type:"way",id:3,nodes:[1,2],tags:{highway:"residential"}}
+    ]});
+  };
+  try {
+    const first=await onRequestGet({request:new Request("https://example.com/api/osm-region?bbox=1.001,1.001,1.011,1.011&profile=mobile")});
+    assert.equal(first.status,200);
+    await first.json();
+    const second=await onRequestGet({request:new Request("https://example.com/api/osm-region?bbox=1.002,1.002,1.012,1.012&profile=mobile")});
+    assert.equal(second.status,200);
+    await second.json();
+    assert.equal(upstreamCalls,1);
+  } finally {
+    globalThis.fetch=originalFetch;
+    if(originalCaches===undefined) delete globalThis.caches;
+    else globalThis.caches=originalCaches;
+  }
+});
