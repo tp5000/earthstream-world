@@ -48,7 +48,7 @@ async function fetchFile(entry) {
         await rename(temp, target);
         completed++;
         if (completed % 10 === 0 || completed === files.length) {
-          console.log("Restored " + completed + "/" + files.length + " exact V75 files");
+          console.log("Restored " + completed + "/" + files.length + " size-verified V75 files");
         }
         return;
       }
@@ -68,5 +68,5 @@ async function worker() {
   }
 }
 await Promise.all(Array.from({length:concurrency}, worker));
-console.log("Cloudflare Pages output ready: " + files.length + " exact V75 files (" +
+console.log("Cloudflare Pages output ready: " + files.length + " size-verified V75 files (" +
   files.reduce((sum, item) => sum + item[1], 0) + " bytes).");
