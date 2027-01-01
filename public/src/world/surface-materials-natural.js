@@ -164,7 +164,8 @@ export async function loadSurfaceTextures(renderer){
     tiles.forEach(([name,fallback],index)=>{
       const x=(index%columns)*tileSize,y=Math.floor(index/columns)*tileSize;
       context.fillStyle=fallback;context.fillRect(x,y,tileSize,tileSize);
-      const source=textures[name]?.image;
+      // Never leave a biome as a flat colour when one CDN asset is temporarily unavailable.
+      const source=textures[name]?.image||textures.terrainMeadow?.image||textures.terrainSteppe?.image||textures.terrainAlpine?.image;
       if(source&&(source.naturalWidth||source.width)&&(source.naturalHeight||source.height)){
         try{context.drawImage(source,x,y,tileSize,tileSize);}
         catch(error){console.warn(label+" atlas fallback:",name,error?.message||error);}
@@ -291,7 +292,7 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "uniform float uEarthTerrainLatitude;",
       "vec3 earthAtlasSample(vec2 uv,float tile){",
       "  vec2 cell=vec2(mod(tile,4.0),floor(tile/4.0));",
-      "  vec2 localUv=clamp(fract(uv),vec2(0.018),vec2(0.982));",
+      "  vec2 localUv=clamp(fract(uv),vec2(0.045),vec2(0.955));",
       "  return texture2D(uEarthTerrainAtlas,(cell+localUv)/4.0).rgb;",
       "}",
       "float earthHash(vec2 p){",
