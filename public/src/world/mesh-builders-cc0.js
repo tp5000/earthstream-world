@@ -1,7 +1,14 @@
 import * as THREE from "three";
 import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials-natural.js?v=3";
 import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=5";
-const ROAD_SAMPLE_STEP=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches?6:4;
+const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
+const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
+  ((Number(navigator.deviceMemory)||0)>0&&(Number(navigator.deviceMemory)||0)<=8)||
+  ((Number(navigator.hardwareConcurrency)||0)>0&&(Number(navigator.hardwareConcurrency)||0)<=8)||
+  !!navigator.connection?.saveData
+));
+const TERRAIN_SUBDIVISIONS=TERRAIN_LOW_POWER?2:3;
+const ROAD_SAMPLE_STEP=COARSE_POINTER?6:4;
 const roadWidths={motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,service:3.2,living_street:3.5,track:2.8,footway:1.3,path:1.1,cycleway:1.6,steps:1.2};
 const roadDetailCache=new Map();
 function roadDetailTexture(source,key){
@@ -43,15 +50,38 @@ const terrainMeshCache=new WeakMap();
 function getTerrainMeshData(grid){
   let data=terrainMeshCache.get(grid);
   if(data)return data;
-  // Three subdivisions per DEM cell preserve mobile performance while making
-  // the rendered ground meaningfully rounder on hills and long grade changes.
-  const segments=Math.max(2,(grid.segments||grid.width-1)*3),width=segments+1;
+  // Cubic, locally range-limited interpolation keeps hillside normals flowing
+  // smoothly across DEM cells. Low-power devices use fewer mesh vertices;
+  // higher-power GPUs retain the denser 3x terrain surface.
+  const segments=Math.max(2,(grid.segments||grid.width-1)*TERRAIN_SUBDIVISIONS),width=segments+1;
   const step=(grid.radius*2)/segments,heights=new Float32Array(width*width);
+  const sourceSegments=grid.segments||grid.width-1,sourceWidth=grid.width||sourceSegments+1;
+  const source=grid.heights;
+  const cubic=(p0,p1,p2,p3,t)=>{
+    const t2=t*t,t3=t2*t;
+    return .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
+  };
+  const smoothHeight=(x,z)=>{
+    if(!source||source.length!==sourceWidth*sourceWidth)return grid.heightAt(x,z);
+    const gx=Math.max(0,Math.min(sourceSegments,(x+grid.radius)/(grid.radius*2)*sourceSegments));
+    const gz=Math.max(0,Math.min(sourceSegments,(grid.radius-z)/(grid.radius*2)*sourceSegments));
+    const x0=Math.floor(gx),z0=Math.floor(gz),fx=gx-x0,fz=gz-z0,rows=[],range=[];
+    for(let dy=-1;dy<=2;dy++){
+      const row=Math.max(0,Math.min(sourceSegments,z0+dy)),samples=[];
+      for(let dx=-1;dx<=2;dx++){
+        const col=Math.max(0,Math.min(sourceSegments,x0+dx)),value=source[row*sourceWidth+col];
+        samples.push(value);range.push(value);
+      }
+      rows.push(cubic(samples[0],samples[1],samples[2],samples[3],fx));
+    }
+    const value=cubic(rows[0],rows[1],rows[2],rows[3],fz);
+    return Math.max(Math.min(...range),Math.min(Math.max(...range),value));
+  };
   for(let row=0;row<width;row++){
     const z=grid.radius-row*step;
     for(let col=0;col<width;col++){
       const x=-grid.radius+col*step;
-      heights[row*width+col]=grid.heightAt(x,z);
+      heights[row*width+col]=smoothHeight(x,z);
     }
   }
   data={segments,width,step,heights};
@@ -77,24 +107,22 @@ export function buildTerrain(grid){
   // so every feature can drape onto the same triangulated surface.
   const {segments,width:n,step,heights}=getTerrainMeshData(grid),r=grid.radius;
   const positions=[],colours=[],indices=[];
-  const snow=new THREE.Color(0xdde0dc);
+  const snow=new THREE.Color(0xdde0dc),snowR=snow.r-1,snowG=snow.g-1,snowB=snow.b-1;
   for(let row=0;row<n;row++)for(let col=0;col<n;col++){
     const x=-r+col*step,z=r-row*step,h=heights[row*n+col];
     positions.push(x,h-grid.base,z);
-    // Ground albedo comes from satellite-classified PBR layers; vertex colour
-    // only adds a subtle high-altitude snow lift, not a generic green tint.
+    // Keep high-altitude snow tint while avoiding a Color allocation for each vertex.
     const alpine=Math.max(0,Math.min(.82,(h-3100)/850));
-    const c=new THREE.Color(0xffffff).lerp(snow,alpine);
-    pushColour(colours,[c.r,c.g,c.b]);
+    pushColour(colours,[1+snowR*alpine,1+snowG*alpine,1+snowB*alpine]);
   }
   for(let row=0;row<n-1;row++)for(let col=0;col<n-1;col++){
     const a=row*n+col,b=a+1,c=a+n,d=c+1;indices.push(a,b,c,b,d,c);
   }
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
-  applyTerrainSurfaces(material,{repeat:.32,strength:.98,maskRadius:r});
+  applyTerrainSurfaces(material,{repeat:.12,strength:1,maskRadius:r});
   const mesh=meshFrom(positions,indices,colours,material);mesh.receiveShadow=true;mesh.name="real-elevation-terrain";return mesh;
 }
-export function setTerrainLandcoverMask(mesh,data,size=192,data2=null){
+export function setTerrainLandcoverMask(mesh,data,size=256,data2=null){
   if(mesh?.material&&data?.length===size*size*4)setSurfaceLandcoverMask(mesh.material,data,size,data2);
 }
 // Subdivide sparse OSM segments so the ribbon follows terrain between mapped nodes.
