@@ -24,6 +24,13 @@ const FILES={
   terrainWet:phDiffuse("damp_sand")
 };
 let textures={};
+const LOW_POWER_TEXTURE_DEVICE=(()=>{
+  const coarse=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
+  const memory=typeof navigator!=="undefined"?Number(navigator.deviceMemory)||0:0;
+  const threads=typeof navigator!=="undefined"?Number(navigator.hardwareConcurrency)||0:0;
+  const saveData=typeof navigator!=="undefined"&&!!navigator.connection?.saveData;
+  return coarse||(memory>0&&memory<=8)||(threads>0&&threads<=8)||saveData;
+})();
 
 const buildingMaterialDefinitions={
   // Real 2K Poly Haven CC0 PBR maps. All are served directly from the source files.
@@ -54,7 +61,7 @@ const buildingTextureCache=new Map();
 const buildingTextureQueue=[];
 const buildingImageLoader=new THREE.ImageLoader();
 let activeBuildingTextureLoads=0;
-const maxBuildingTextureLoads=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches?2:4;
+const maxBuildingTextureLoads=LOW_POWER_TEXTURE_DEVICE?2:4;
 function pumpBuildingTextureQueue(){
   while(activeBuildingTextureLoads<maxBuildingTextureLoads&&buildingTextureQueue.length){
     const request=buildingTextureQueue.shift();activeBuildingTextureLoads++;
@@ -116,8 +123,7 @@ export function getBuildingMaterial(style){
 
 export async function loadSurfaceTextures(renderer){
   const loader=new THREE.TextureLoader();
-  const mobile=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
-  const lowPower=mobile||(navigator.deviceMemory||8)<=8||(navigator.hardwareConcurrency||8)<=8||!!navigator.connection?.saveData;
+  const lowPower=LOW_POWER_TEXTURE_DEVICE;
   const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,lowPower?2:8);
   const queue=Object.entries(FILES),entries=[];
   let cursor=0;
@@ -143,7 +149,7 @@ export async function loadSurfaceTextures(renderer){
 
   // Source maps are packed into shared atlases. Mobile uses 256 px tiles
   // to limit decoded texture memory; desktop uses 512 px tiles.
-  const tileSize=mobile?512:1024;
+  const tileSize=lowPower?512:1024;
   const makeAtlas=(tiles,columns,rows,label)=>{
     const canvas=document.createElement("canvas");
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
