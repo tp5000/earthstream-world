@@ -1,24 +1,27 @@
 import * as THREE from "three";
 
-const ROOT="/assets/textures/polyhaven/";
-const TERRAIN_ROOT="/assets/textures/";
+const PH="https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/";
+const phDiffuse=id=>PH+id+"/"+id+"_diff_2k.jpg";
+const phNormal=id=>PH+id+"/"+id+"_nor_gl_2k.jpg";
+const phRough=id=>PH+id+"/"+id+"_rough_2k.jpg";
 const FILES={
-  asphalt:ROOT+"asphalt-01.jpg",
-  asphaltNormal:ROOT+"asphalt-01-normal.jpg",
-  asphaltRoughness:ROOT+"asphalt-01-roughness.jpg",
-  bark:ROOT+"bark-brown-01.jpg",
-  path:ROOT+"grass-path-2.jpg",
-  terrainGrass:TERRAIN_ROOT+"terrain-lush-grass.jpg",
-  terrainForest:TERRAIN_ROOT+"terrain-forest-floor.jpg",
-  terrainForestStony:TERRAIN_ROOT+"terrain-poly-rocky-ground.jpg",
-  terrainDryGrass:TERRAIN_ROOT+"terrain-dry-grass.jpg",
-  terrainFarm:TERRAIN_ROOT+"terrain-poly-farm-furrows.jpg",
-  terrainSoil:TERRAIN_ROOT+"terrain-poly-dry-soil.jpg",
-  terrainSand:TERRAIN_ROOT+"terrain-poly-sand.jpg",
-  terrainRock:TERRAIN_ROOT+"terrain-rock.jpg",
-  terrainUrban:TERRAIN_ROOT+"terrain-poly-urban-pavement.jpg",
-  terrainSnow:TERRAIN_ROOT+"terrain-poly-snow-field.jpg",
-  terrainWet:TERRAIN_ROOT+"terrain-wet-soil.jpg"
+  // Raw, tileable Poly Haven CC0 diffuse and PBR asphalt maps (2K).
+  asphalt:phDiffuse("asphalt_01"),
+  asphaltNormal:phNormal("asphalt_01"),
+  asphaltRoughness:phRough("asphalt_01"),
+  bark:"/assets/textures/polyhaven/bark-brown-01.jpg",
+  path:phDiffuse("gravel_ground_01"),
+  terrainGrass:phDiffuse("leafy_grass"),
+  terrainForest:phDiffuse("forrest_ground_01"),
+  terrainForestStony:phDiffuse("rocks_ground_08"),
+  terrainDryGrass:phDiffuse("withered_grass"),
+  terrainFarm:phDiffuse("farm_furrows"),
+  terrainSoil:phDiffuse("raked_dirt"),
+  terrainSand:phDiffuse("sand_01"),
+  terrainRock:phDiffuse("rock_ground"),
+  terrainUrban:phDiffuse("concrete_pavement"),
+  terrainSnow:phDiffuse("snow_02"),
+  terrainWet:phDiffuse("damp_sand")
 };
 let textures={};
 
@@ -113,7 +116,7 @@ export function getBuildingMaterial(style){
 export async function loadSurfaceTextures(renderer){
   const loader=new THREE.TextureLoader();
   const mobile=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
-  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,mobile?1:4);
+  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,mobile?2:8);
   const queue=Object.entries(FILES),entries=[];
   let cursor=0;
   const loadOne=([name,url])=>new Promise(resolve=>{
@@ -138,7 +141,7 @@ export async function loadSurfaceTextures(renderer){
 
   // Source maps are packed into shared atlases. Mobile uses 256 px tiles
   // to limit decoded texture memory; desktop uses 512 px tiles.
-  const tileSize=mobile?256:512;
+  const tileSize=mobile?512:1024;
   const makeAtlas=(tiles,columns,rows,label)=>{
     const canvas=document.createElement("canvas");
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
@@ -296,7 +299,8 @@ uniform float uEarthHasLandcover2;
 uniform float uEarthTerrainRepeat;
 uniform float uEarthTerrainStrength;
 uniform float uEarthCoverRadius;`);
-    shader.fragmentShader=shader.fragmentShader.replace("#include <dithering_fragment>",`
+    shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
+      #include <color_fragment>
       vec2 earthUv=vEarthTerrainPosition.xz*uEarthTerrainRepeat;
       vec2 earthTileUv=clamp(fract(earthUv),vec2(0.018),vec2(0.982));
       vec2 earthUvGrass=(vec2(0.0,0.0)+earthTileUv)/vec2(4.0,3.0);
@@ -356,9 +360,8 @@ uniform float uEarthCoverRadius;`);
       float coverConfidence=smoothstep(0.025,0.30,coverAmount);
       earthSurface=mix(fallbackGround,earthSurface,coverConfidence);
       earthSurface=clamp(earthSurface,vec3(0.065),vec3(0.96));
-      earthSurface*=vec3(0.98,0.99,0.96);
-      gl_FragColor.rgb=mix(gl_FragColor.rgb,earthSurface,uEarthTerrainStrength);
-      #include <dithering_fragment>`);
+      diffuseColor.rgb=mix(diffuseColor.rgb,earthSurface,uEarthTerrainStrength);
+    `);
     activeShader=shader;
   };
   material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-worldcover-atlas-mobile-v6");
