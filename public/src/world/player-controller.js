@@ -47,7 +47,7 @@ export class PlayerController{
   constructor({scene,camera,orbitControls,canvas,onState=()=>{},onNotice=()=>{}}){
     this.scene=scene;this.camera=camera;this.orbitControls=orbitControls;this.canvas=canvas;this.onState=onState;this.onNotice=onNotice;
     this.active=false;this.grid=null;this.terrainMesh=null;this.footprints=[];this.cells=new Map();this.cellSize=32;this.keys=new Set();
-    this.player=null;this.position=new THREE.Vector3();this.yaw=.42;this.pitch=.42;this.drag=null;this.moveVector={x:0,y:0};
+    this.player=null;this.position=new THREE.Vector3();this.yaw=.42;this.pitch=.58;this.drag=null;this.moveVector={x:0,y:0};
     this.raycaster=new THREE.Raycaster();this.pointer=new THREE.Vector2();this.path=[];this.pathIndex=0;this.routeLine=null;this.destinationMarker=null;
     this.savedCamera=null;this.elapsed=0;this.lastMove=0;this.characterType="boy";this.runActive=false;this.sitting=false;this.jumpOffset=0;this.jumpVelocity=0;this.attackUntil=0;
     this._down=e=>this.keyDown(e);this._up=e=>this.keyUp(e);this._blur=()=>{this.keys.clear();this.setMoveVector(0,0);this.setRunActive(false);};
@@ -103,7 +103,7 @@ export class PlayerController{
     const dx=e.clientX-this.drag.x,dy=e.clientY-this.drag.y;
     if(Math.hypot(e.clientX-this.drag.startX,e.clientY-this.drag.startY)>6)this.drag.moved=true;
     this.drag.x=e.clientX;this.drag.y=e.clientY;
-    this.yaw-=dx*.006;this.pitch=Math.max(.18,Math.min(.85,this.pitch+dy*.0035));
+    this.yaw-=dx*.006;this.pitch=Math.max(.08,Math.min(1.48,this.pitch+dy*.005));
   }
   pointerUp(e){
     if(!this.drag||e.pointerId!==this.drag.id)return;
@@ -306,7 +306,7 @@ export class PlayerController{
     this.sitting=false;this.jumpOffset=0;this.jumpVelocity=0;this.runActive=false;this.player=createAvatar(this.characterType);this.player.position.copy(this.position);this.scene.add(this.player);
     this.clearNavigation();
     this.keys.clear();this.active=true;this.orbitControls.enabled=false;
-    this.camera.position.set(this.position.x+Math.sin(this.yaw)*11,this.position.y+7.5,this.position.z+Math.cos(this.yaw)*11);
+    const cameraDistance=11,horizontal=Math.cos(this.pitch)*cameraDistance;\n    this.camera.position.set(this.position.x+Math.sin(this.yaw)*horizontal,this.position.y+Math.sin(this.pitch)*cameraDistance,this.position.z+Math.cos(this.yaw)*horizontal);
     this.camera.lookAt(this.position.x,this.position.y+1.2,this.position.z);
     this.onState(true,{footprints:this.footprints.length,spawn});
     return true;
