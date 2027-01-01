@@ -19,7 +19,7 @@ self.onmessage=event=>{
   let treePixels=0,shrubPixels=0,grassPixels=0;
   // Two RGBA masks preserve eight ESA WorldCover classes without
   // sending satellite imagery into the renderer as a stretched ground texture.
-  const surfaceSize=192,surfaceCounts=new Uint16Array(surfaceSize*surfaceSize*8);
+  const surfaceSize=256,surfaceCounts=new Uint16Array(surfaceSize*surfaceSize*8);
   const surfaceSamples=new Uint8Array(surfaceSize*surfaceSize);
   const addSurface=(x,y,forest,grass,crop,built,bare,wet,snow,water)=>{
     const mx=Math.min(surfaceSize-1,Math.floor(x*surfaceSize/width));
