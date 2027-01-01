@@ -107,13 +107,12 @@ export function buildTerrain(grid,worldBase=0,latitude=0){
   // so every feature can drape onto the same triangulated surface.
   const {segments,width:n,step,heights}=getTerrainMeshData(grid),r=grid.radius;
   const positions=[],colours=[],indices=[];
-  const snow=new THREE.Color(0xdde0dc),snowR=snow.r-1,snowG=snow.g-1,snowB=snow.b-1;
   for(let row=0;row<n;row++)for(let col=0;col<n;col++){
     const x=-r+col*step,z=r-row*step,h=heights[row*n+col];
     positions.push(x,h-grid.base,z);
-    // Keep high-altitude snow tint while avoiding a Color allocation for each vertex.
-    const alpine=Math.max(0,Math.min(.82,(h-3100)/850));
-    pushColour(colours,[1+snowR*alpine,1+snowG*alpine,1+snowB*alpine]);
+    // Biome and snow selection are handled by the material mask and elevation,
+    // so keep vertex albedo neutral instead of tinting every high slope white.
+    pushColour(colours,[1,1,1]);
   }
   for(let row=0;row<n-1;row++)for(let col=0;col<n-1;col++){
     const a=row*n+col,b=a+1,c=a+n,d=c+1;indices.push(a,b,c,b,d,c);
