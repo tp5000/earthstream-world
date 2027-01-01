@@ -1,6 +1,143 @@
-{
-    "path": "public/index.html",
-    "text": "<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no\">\n  <meta name=\"theme-color\" content=\"#111814\">\n  <title>Earthstream \u2014 Real World RP</title>\n  <link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">\n  <link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>\n  <link href=\"https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n  <link rel=\"stylesheet\" href=\"./styles.css?v=7\">\n  <script type=\"importmap\">\n  {\n    \"imports\": {\n      \"three\": \"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js\",\n      \"three/addons/\": \"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/\"\n    }\n  }\n  </script>\n</head>\n<body>\n  <main id=\"viewport\" aria-label=\"Interactive three dimensional real world map\"></main>\n\n  <header class=\"topbar\">\n    <div class=\"brand\">\n      <span class=\"brand-mark\">E</span>\n      <div><strong>EARTHSTREAM</strong><small>REAL WORLD ROLEPLAY</small></div>\n    </div>\n    <div class=\"top-meta\">\n      <span class=\"live-dot\"></span>\n      <span id=\"engineState\">CONNECTING WORLD</span>\n      <span class=\"fps-chip\" id=\"fpsReadout\" hidden>-- FPS</span>\n      <button id=\"menuToggle\" class=\"menu-toggle\" type=\"button\" aria-controls=\"panel\" aria-expanded=\"false\" aria-label=\"Open world menu\">\u2630</button>\n    </div>\n  </header>\n\n  <aside class=\"panel\" id=\"panel\">\n    <div class=\"panel-heading\">\n      <div><span class=\"eyebrow\">WORLD NAVIGATION</span><h1>Choose a location</h1></div>\n      <span class=\"status-pill\" id=\"statusPill\">READY</span>\n    </div>\n    <form id=\"searchForm\" class=\"search-row\">\n      <input id=\"placeInput\" type=\"search\" placeholder=\"Search city, village or coordinates\" value=\"Pithoragarh, Uttarakhand\">\n      <button type=\"submit\" class=\"primary\">GO</button>\n    </form>\n    <div class=\"quick-row\">\n      <button id=\"locateButton\" class=\"secondary\" type=\"button\">\u25ce My location</button>\n      <button id=\"sampleButton\" class=\"secondary\" type=\"button\">\u2197 Sample area</button>\n    </div>\n    <section class=\"panel-section character-section\" aria-label=\"Player character\">\n      <div class=\"section-title\"><span>PLAYER CHARACTER</span><span class=\"section-sub\">AVATAR</span></div>\n      <label class=\"p2p-field\">CHOOSE CHARACTER\n        <select id=\"characterSelect\" class=\"character-select\">\n          <option value=\"boy\">Boy \u00b7 Olive bomber</option>\n          <option value=\"girl\">Girl \u00b7 Denim jacket</option>\n        </select>\n      </label>\n    </section>\n\n    <section class=\"panel-section p2p-section\" aria-label=\"Shared Earth multiplayer\">\n      <div class=\"section-title\"><span>SHARED EARTH</span><span class=\"section-sub\">AUTO P2P</span></div>\n      <label class=\"p2p-field\">PLAYER NAME\n        <input id=\"p2pPlayerName\" maxlength=\"24\" value=\"Player\" autocomplete=\"nickname\">\n      </label>\n      <div class=\"p2p-status\" id=\"p2pStatus\" role=\"status\">STARTING AUTOMATIC DISCOVERY</div>\n      <div class=\"p2p-peer-count\" id=\"p2pPeerCount\">0 NEARBY PEERS</div>\n      <div class=\"p2p-roster\" id=\"p2pRoster\">Searching for nearby players\u2026</div>\n      <label class=\"p2p-field\">LOCAL ROLEPLAY CHAT\n        <div id=\"p2pChatLog\" class=\"p2p-chat-log\" aria-live=\"polite\">Waiting for nearby players.</div>\n      </label>\n      <div class=\"p2p-chat-row\">\n        <input id=\"p2pChatInput\" maxlength=\"180\" placeholder=\"Type an RP message\u2026\" autocomplete=\"off\">\n        <button id=\"p2pSendChat\" class=\"secondary\" type=\"button\">SEND</button>\n      </div>\n      <p class=\"p2p-note\">Local-area P2P discovery via public trackers. Nearby movement uses direct WebRTC links plus bounded peer relays; players in distant areas do not consume local crowd slots. No central game-state server.</p>\n    </section>\n\n    <div class=\"panel-section rp-menu-note\">\n      <div class=\"section-title\"><span>ROLEPLAY WORLD</span><span class=\"section-sub\">LIVE</span></div>\n      <p>Explore on foot, meet nearby players and use the local map to navigate roads and places around you.</p>\n    </div>\n  </aside>\n\n  <button class=\"minimap-card\" id=\"openMapButton\" type=\"button\" aria-label=\"Open full local map\">\n    <div class=\"minimap-top\"><span class=\"eyebrow\">LOCAL MAP</span><span id=\"miniMapRange\">1.3 KM</span></div>\n    <div class=\"minimap-frame\">\n      <canvas id=\"miniMap\" width=\"256\" height=\"256\" aria-label=\"Nearby roads, buildings, water and players\"></canvas>\n      <span class=\"mini-north\">N</span>\n      <span class=\"mini-player\"><i></i></span>\n    </div>\n    <div class=\"minimap-bottom\"><span class=\"mini-legend road-key\">ROAD</span><span class=\"mini-legend building-key\">BUILDING</span><span class=\"mini-legend player-key\">PLAYER</span></div>\n    <span class=\"map-expand-hint\">TAP FOR FULL MAP \u2197</span>\n  </button>\n\n  <div class=\"bottom-hud\" id=\"bottomHud\">\n    <div class=\"location-block\">\n      <span class=\"location-pin\">\u2316</span>\n      <div><span class=\"eyebrow\">CURRENT LOCATION</span><strong id=\"regionName\">Pithoragarh test area</strong><small id=\"coordinateReadout\">29.5826\u00b0 N \u00b7 80.2181\u00b0 E</small></div>\n    </div>\n    <div class=\"mode-block\"><span id=\"playerModeText\">ROLEPLAY \u00b7 ON FOOT</span><small id=\"worldSectorReadout\">SHARED EARTH \u00b7 LIVE AREA</small></div>\n  </div>\n\n  <section class=\"rp-controls\" id=\"rpControls\" aria-label=\"Roleplay controls\">\n    <div class=\"movement-controls\">\n      <button class=\"rp-circle rp-run\" id=\"runButton\" type=\"button\" aria-pressed=\"false\">\n        <span class=\"rp-symbol\">\u00bb</span><small>RUN</small>\n      </button>\n      <div class=\"movement-pad\" id=\"movementPad\" aria-label=\"Movement joystick\">\n        <span class=\"joystick-direction north\"></span><span class=\"joystick-direction east\"></span>\n        <span class=\"joystick-direction south\"></span><span class=\"joystick-direction west\"></span>\n        <div class=\"joystick-knob\" id=\"movementStick\"></div>\n      </div>\n    </div>\n    <div class=\"rp-actions\" aria-label=\"Player actions\">\n      <button class=\"rp-circle\" id=\"jumpButton\" type=\"button\"><span class=\"rp-symbol\">\u2191</span><small>JUMP</small></button>\n      <button class=\"rp-circle\" id=\"sitButton\" type=\"button\" aria-pressed=\"false\"><span class=\"rp-symbol\">\u2193</span><small>SIT</small></button>\n      <button class=\"rp-circle rp-fire\" id=\"fireButton\" type=\"button\"><span class=\"rp-symbol\">\u270a</span><small>FIRE</small></button>\n    </div>\n  </section>\n\n  <section class=\"map-overlay\" id=\"fullMapModal\" hidden aria-modal=\"true\" role=\"dialog\" aria-label=\"Full local area map\">\n    <div class=\"map-window\">\n      <header class=\"map-header\">\n        <div><span class=\"eyebrow\">EARTHSTREAM NAVIGATION</span><h2>Nearby area map</h2><small id=\"fullMapRange\">9 KM AREA</small></div>\n        <button class=\"map-close\" id=\"closeMapButton\" type=\"button\" aria-label=\"Close map\">\u00d7</button>\n      </header>\n      <div class=\"full-map-frame\"><canvas id=\"fullMap\" width=\"1024\" height=\"768\" aria-label=\"Roads, buildings, water and nearby real-time players\"></canvas></div>\n      <footer class=\"map-footer\">\n        <div class=\"map-legend\"><span class=\"road-key\">ROADS</span><span class=\"building-key\">BUILDINGS</span><span class=\"water-key\">WATER</span><span class=\"player-key\">PLAYERS</span></div>\n        <div class=\"map-zoom\">\n          <button id=\"mapZoomOut\" type=\"button\" aria-label=\"Zoom map out\">\u2212</button>\n          <button id=\"mapZoomIn\" type=\"button\" aria-label=\"Zoom map in\">+</button>\n        </div>\n      </footer>\n    </div>\n  </section>\n\n  <div class=\"attribution\">Elevation: Mapzen Terrain \u00b7 Map data: \u00a9 OpenStreetMap \u00b7 Land cover: ESA WorldCover \u00b7 Surface textures: Poly Haven (CC0)</div>\n  <div id=\"toast\" role=\"status\" aria-live=\"polite\"></div>\n\n  <script type=\"module\" src=\"./src/main.js?v=79\"></script>\n</body>\n</html>",
-    "hash": "a1ccef76788e080d48da02a465696680847dca4e7a5b9bd3dbf0317732060498",
-    "total_lines": 143
-}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#111814">
+  <title>Earthstream — Real World RP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=7">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main id="viewport" aria-label="Interactive three dimensional real world map"></main>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">E</span>
+      <div><strong>EARTHSTREAM</strong><small>REAL WORLD ROLEPLAY</small></div>
+    </div>
+    <div class="top-meta">
+      <span class="live-dot"></span>
+      <span id="engineState">CONNECTING WORLD</span>
+      <span class="fps-chip" id="fpsReadout" hidden>-- FPS</span>
+      <button id="menuToggle" class="menu-toggle" type="button" aria-controls="panel" aria-expanded="false" aria-label="Open world menu">☰</button>
+    </div>
+  </header>
+
+  <aside class="panel" id="panel">
+    <div class="panel-heading">
+      <div><span class="eyebrow">WORLD NAVIGATION</span><h1>Choose a location</h1></div>
+      <span class="status-pill" id="statusPill">READY</span>
+    </div>
+    <form id="searchForm" class="search-row">
+      <input id="placeInput" type="search" placeholder="Search city, village or coordinates" value="Pithoragarh, Uttarakhand">
+      <button type="submit" class="primary">GO</button>
+    </form>
+    <div class="quick-row">
+      <button id="locateButton" class="secondary" type="button">◎ My location</button>
+      <button id="sampleButton" class="secondary" type="button">↗ Sample area</button>
+    </div>
+    <section class="panel-section character-section" aria-label="Player character">
+      <div class="section-title"><span>PLAYER CHARACTER</span><span class="section-sub">AVATAR</span></div>
+      <label class="p2p-field">CHOOSE CHARACTER
+        <select id="characterSelect" class="character-select">
+          <option value="boy">Boy · Olive bomber</option>
+          <option value="girl">Girl · Denim jacket</option>
+        </select>
+      </label>
+    </section>
+
+    <section class="panel-section p2p-section" aria-label="Shared Earth multiplayer">
+      <div class="section-title"><span>SHARED EARTH</span><span class="section-sub">AUTO P2P</span></div>
+      <label class="p2p-field">PLAYER NAME
+        <input id="p2pPlayerName" maxlength="24" value="Player" autocomplete="nickname">
+      </label>
+      <div class="p2p-status" id="p2pStatus" role="status">STARTING AUTOMATIC DISCOVERY</div>
+      <div class="p2p-peer-count" id="p2pPeerCount">0 NEARBY PEERS</div>
+      <div class="p2p-roster" id="p2pRoster">Searching for nearby players…</div>
+      <label class="p2p-field">LOCAL ROLEPLAY CHAT
+        <div id="p2pChatLog" class="p2p-chat-log" aria-live="polite">Waiting for nearby players.</div>
+      </label>
+      <div class="p2p-chat-row">
+        <input id="p2pChatInput" maxlength="180" placeholder="Type an RP message…" autocomplete="off">
+        <button id="p2pSendChat" class="secondary" type="button">SEND</button>
+      </div>
+      <p class="p2p-note">Local-area P2P discovery via public trackers. Nearby movement uses direct WebRTC links plus bounded peer relays; players in distant areas do not consume local crowd slots. No central game-state server.</p>
+    </section>
+
+    <div class="panel-section rp-menu-note">
+      <div class="section-title"><span>ROLEPLAY WORLD</span><span class="section-sub">LIVE</span></div>
+      <p>Explore on foot, meet nearby players and use the local map to navigate roads and places around you.</p>
+    </div>
+  </aside>
+
+  <button class="minimap-card" id="openMapButton" type="button" aria-label="Open full local map">
+    <div class="minimap-top"><span class="eyebrow">LOCAL MAP</span><span id="miniMapRange">1.3 KM</span></div>
+    <div class="minimap-frame">
+      <canvas id="miniMap" width="256" height="256" aria-label="Nearby roads, buildings, water and players"></canvas>
+      <span class="mini-north">N</span>
+      <span class="mini-player"><i></i></span>
+    </div>
+    <div class="minimap-bottom"><span class="mini-legend road-key">ROAD</span><span class="mini-legend building-key">BUILDING</span><span class="mini-legend player-key">PLAYER</span></div>
+    <span class="map-expand-hint">TAP FOR FULL MAP ↗</span>
+  </button>
+
+  <div class="bottom-hud" id="bottomHud">
+    <div class="location-block">
+      <span class="location-pin">⌖</span>
+      <div><span class="eyebrow">CURRENT LOCATION</span><strong id="regionName">Pithoragarh test area</strong><small id="coordinateReadout">29.5826° N · 80.2181° E</small></div>
+    </div>
+    <div class="mode-block"><span id="playerModeText">ROLEPLAY · ON FOOT</span><small id="worldSectorReadout">SHARED EARTH · LIVE AREA</small></div>
+  </div>
+
+  <section class="rp-controls" id="rpControls" aria-label="Roleplay controls">
+    <div class="movement-controls">
+      <button class="rp-circle rp-run" id="runButton" type="button" aria-pressed="false">
+        <span class="rp-symbol">»</span><small>RUN</small>
+      </button>
+      <div class="movement-pad" id="movementPad" aria-label="Movement joystick">
+        <span class="joystick-direction north"></span><span class="joystick-direction east"></span>
+        <span class="joystick-direction south"></span><span class="joystick-direction west"></span>
+        <div class="joystick-knob" id="movementStick"></div>
+      </div>
+    </div>
+    <div class="rp-actions" aria-label="Player actions">
+      <button class="rp-circle" id="jumpButton" type="button"><span class="rp-symbol">↑</span><small>JUMP</small></button>
+      <button class="rp-circle" id="sitButton" type="button" aria-pressed="false"><span class="rp-symbol">↓</span><small>SIT</small></button>
+      <button class="rp-circle rp-fire" id="fireButton" type="button"><span class="rp-symbol">✊</span><small>FIRE</small></button>
+    </div>
+  </section>
+
+  <section class="map-overlay" id="fullMapModal" hidden aria-modal="true" role="dialog" aria-label="Full local area map">
+    <div class="map-window">
+      <header class="map-header">
+        <div><span class="eyebrow">EARTHSTREAM NAVIGATION</span><h2>Nearby area map</h2><small id="fullMapRange">9 KM AREA</small></div>
+        <button class="map-close" id="closeMapButton" type="button" aria-label="Close map">×</button>
+      </header>
+      <div class="full-map-frame"><canvas id="fullMap" width="1024" height="768" aria-label="Roads, buildings, water and nearby real-time players"></canvas></div>
+      <footer class="map-footer">
+        <div class="map-legend"><span class="road-key">ROADS</span><span class="building-key">BUILDINGS</span><span class="water-key">WATER</span><span class="player-key">PLAYERS</span></div>
+        <div class="map-zoom">
+          <button id="mapZoomOut" type="button" aria-label="Zoom map out">−</button>
+          <button id="mapZoomIn" type="button" aria-label="Zoom map in">+</button>
+        </div>
+      </footer>
+    </div>
+  </section>
+
+  <div class="attribution">Elevation: Mapzen Terrain · Map data: © OpenStreetMap · Land cover: ESA WorldCover · Surface textures: Poly Haven (CC0)</div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./src/main.js?v=79"></script>
+</body>
+</html>
