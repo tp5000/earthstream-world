@@ -13,11 +13,11 @@ const WORLD_WIDTH=2*Math.PI*6378137;
 export const WORLD_CHUNK_COLUMNS=Math.round(WORLD_WIDTH/3200);
 export const WORLD_CHUNK_SIZE=WORLD_WIDTH/WORLD_CHUNK_COLUMNS;
 const MOBILE_VIEW=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
-export const WORLD_RENDER_DISTANCE=MOBILE_VIEW?2400:7200;
-const WORLD_DETAIL_DISTANCE=MOBILE_VIEW?1350:4800;
-export const WORLD_LOAD_DISTANCE=MOBILE_VIEW?4500:9000;
+const LOW_POWER_DEVICE=(typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches)||(typeof navigator!=="undefined"&&((navigator.deviceMemory||8)<=8||(navigator.hardwareConcurrency||8)<=8||!!navigator.connection?.saveData));
+export const WORLD_RENDER_DISTANCE=MOBILE_VIEW?2400:LOW_POWER_DEVICE?3200:7200;
+const WORLD_DETAIL_DISTANCE=MOBILE_VIEW?1350:LOW_POWER_DEVICE?1900:4800;
+export const WORLD_LOAD_DISTANCE=MOBILE_VIEW?4500:LOW_POWER_DEVICE?5200:9000;
 export const WORLD_UNLOAD_DISTANCE=WORLD_LOAD_DISTANCE+1800;
-const LOW_POWER_DEVICE=(typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches)||(typeof navigator!=="undefined"&&((navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||!!navigator.connection?.saveData));
 const HALF=WORLD_CHUNK_SIZE/2;
 const WORLD_SEGMENTS=LOW_POWER_DEVICE?56:88;
 async function retrySource(task,attempts=3){
