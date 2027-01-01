@@ -5,23 +5,28 @@ const phDiffuse=id=>PH+id+"/"+id+"_diff_2k.jpg";
 const phNormal=id=>PH+id+"/"+id+"_nor_gl_2k.jpg";
 const phRough=id=>PH+id+"/"+id+"_rough_2k.jpg";
 const FILES={
-  // Raw, tileable Poly Haven CC0 diffuse and PBR asphalt maps (2K).
+  // Poly Haven CC0 2K terrain surfaces selected by climate, elevation and land cover.
   asphalt:phDiffuse("asphalt_01"),
   asphaltNormal:phNormal("asphalt_01"),
   asphaltRoughness:phRough("asphalt_01"),
   bark:phDiffuse("bark_brown_01"),
   path:phDiffuse("gravel_ground_01"),
-  terrainGrass:phDiffuse("leafy_grass"),
-  terrainForest:phDiffuse("forrest_ground_01"),
-  terrainForestStony:phDiffuse("rocks_ground_08"),
-  terrainDryGrass:phDiffuse("withered_grass"),
-  terrainFarm:phDiffuse("farm_furrows"),
-  terrainSoil:phDiffuse("raked_dirt"),
-  terrainSand:phDiffuse("sand_01"),
-  terrainRock:phDiffuse("rock_ground"),
+  terrainRainforest:phDiffuse("brown_mud_leaves_01"),
+  terrainTemperateForest:phDiffuse("forrest_ground_01"),
+  terrainBorealForest:phDiffuse("forrest_ground_03"),
+  terrainMeadow:phDiffuse("leafy_grass"),
+  terrainSavanna:phDiffuse("withered_grass"),
+  terrainDesert:phDiffuse("sand_01"),
+  terrainAlpine:phDiffuse("rock_ground"),
+  terrainSnow:phDiffuse("snow_01"),
+  terrainWetland:phDiffuse("damp_sand"),
+  terrainFarmland:phDiffuse("farm_furrows"),
   terrainUrban:phDiffuse("concrete_pavement"),
-  terrainSnow:phDiffuse("snow_02"),
-  terrainWet:phDiffuse("damp_sand")
+  terrainCoast:phDiffuse("sand_02"),
+  terrainSteppe:phDiffuse("dirt"),
+  terrainTundra:phDiffuse("rocks_ground_02"),
+  terrainScrub:phDiffuse("forest_ground_04"),
+  terrainScree:phDiffuse("rocks_ground_05")
 };
 let textures={};
 const LOW_POWER_TEXTURE_DEVICE=(()=>{
@@ -149,7 +154,7 @@ export async function loadSurfaceTextures(renderer){
 
   // Source maps are packed into shared atlases. Mobile uses 256 px tiles
   // to limit decoded texture memory; desktop uses 512 px tiles.
-  const tileSize=lowPower?512:1024;
+  const tileSize=lowPower?384:768;
   const makeAtlas=(tiles,columns,rows,label)=>{
     const canvas=document.createElement("canvas");
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
@@ -175,27 +180,21 @@ export async function loadSurfaceTextures(renderer){
     atlas.userData.earthstreamAtlas=label;
     return atlas;
   };
+  // One atlas stores 16 distinct geographic ground materials. Each cell is a
+  // single material choice; the shader does not average unrelated biome layers.
   const terrainTiles=[
-    ["terrainGrass","#73865b"],["terrainForest","#514a36"],
-    ["terrainForestStony","#666254"],["terrainDryGrass","#93865c"],
-    ["terrainFarm","#89734e"],["terrainSoil","#8a6b4c"],
-    ["terrainSand","#c4ad7b"],["terrainRock","#77746b"],
-    ["terrainGrass","#719052"],["terrainUrban","#777b7b"],
-    ["terrainSnow","#d2d5d3"],["terrainWet","#596d57"]
+    ["terrainRainforest","#4f5542"],["terrainTemperateForest","#615746"],
+    ["terrainBorealForest","#625b4a"],["terrainMeadow","#71845a"],
+    ["terrainSavanna","#97845c"],["terrainDesert","#c7ad7b"],
+    ["terrainAlpine","#77736a"],["terrainSnow","#d6d9d8"],
+    ["terrainWetland","#756b58"],["terrainFarmland","#8b704e"],
+    ["terrainUrban","#777b7a"],["terrainCoast","#b5a17d"],
+    ["terrainSteppe","#8b8069"],["terrainTundra","#77766f"],
+    ["terrainScrub","#81765e"],["terrainScree","#77736b"]
   ];
-  textures.terrainAtlas=makeAtlas(terrainTiles,4,3,"terrain");
-  // Keep the terrain atlas purely photographic: slope detail is supplied by
-  // the rock layer rather than hand-painted contour bands.
-  // Roofs and facades use the full-resolution lazy material library above.
-  // Only world terrain remains in this atlas; source textures are not reduced.
-  textures.rock=textures.terrainRock||null;
-  const packedSources=terrainTiles.map(x=>x[0]);
-  for(const name of new Set(packedSources)){
-    if(name==="terrainRock")continue;
-    textures[name]?.dispose();delete textures[name];
-  }
-  textures.grass=textures.terrainGrass||null;
-  textures.forest=textures.terrainForest||null;
+  textures.terrainAtlas=makeAtlas(terrainTiles,4,4,"terrain");
+  // Discard temporary source textures after atlas packing to keep GPU memory bounded.
+  for(const [name] of terrainTiles){textures[name]?.dispose();delete textures[name];}
   return textures;
 }
 export function getSurfaceTexture(name){return textures[name]||null;}
@@ -250,124 +249,120 @@ vec3 earthAtlasSample(vec2 uv,float tile){
   return material;
 }
 
-export function applyTerrainSurfaces(material,{repeat=.075,strength=.98,maskRadius=1600}={}){
+export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=1600,worldBase=0,latitude=0}={}){
   const atlas=getSurfaceTexture("terrainAtlas");
   if(!atlas)return material;
-  let landcoverTexture=null,landcoverTexture2=null,activeShader=null;
+  let landcoverTexture=null,activeShader=null;
   const previousCompile=material.onBeforeCompile;
   const previousKey=material.customProgramCacheKey?.bind(material);
+  const newline=String.fromCharCode(10);
   material.onBeforeCompile=(shader,renderer)=>{
     previousCompile?.call(material,shader,renderer);
     shader.uniforms.uEarthTerrainAtlas={value:atlas};
     shader.uniforms.uEarthLandcoverMask={value:landcoverTexture||atlas};
-    shader.uniforms.uEarthLandcoverMask2={value:landcoverTexture2||atlas};
     shader.uniforms.uEarthHasLandcover={value:landcoverTexture?1:0};
-    shader.uniforms.uEarthHasLandcover2={value:landcoverTexture2?1:0};
     shader.uniforms.uEarthTerrainRepeat={value:repeat};
     shader.uniforms.uEarthTerrainStrength={value:strength};
     shader.uniforms.uEarthCoverRadius={value:maskRadius};
-    shader.vertexShader=shader.vertexShader.replace("#include <common>",`#include <common>
-varying vec3 vEarthTerrainPosition;
-varying vec3 vEarthTerrainNormal;
-varying vec2 vEarthCoverUv;
-uniform float uEarthCoverRadius;`);
-    shader.vertexShader=shader.vertexShader.replace("#include <project_vertex>",`#include <project_vertex>
-vEarthTerrainPosition=(modelMatrix*vec4(transformed,1.0)).xyz;
-vEarthTerrainNormal=normalize(mat3(modelMatrix)*objectNormal);
-vEarthCoverUv=vec2(position.x/(2.0*uEarthCoverRadius)+0.5,0.5-position.z/(2.0*uEarthCoverRadius));`);
-    shader.fragmentShader=shader.fragmentShader.replace("#include <common>",`#include <common>
-varying vec3 vEarthTerrainPosition;
-varying vec3 vEarthTerrainNormal;
-varying vec2 vEarthCoverUv;
-uniform sampler2D uEarthTerrainAtlas;
-uniform sampler2D uEarthLandcoverMask;
-uniform sampler2D uEarthLandcoverMask2;
-uniform float uEarthHasLandcover;
-uniform float uEarthHasLandcover2;
-uniform float uEarthTerrainRepeat;
-uniform float uEarthTerrainStrength;
-uniform float uEarthCoverRadius;`);
-    shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
-      #include <color_fragment>
-      vec2 earthUv=vEarthTerrainPosition.xz*uEarthTerrainRepeat;
-      vec2 earthTileUv=clamp(fract(earthUv),vec2(0.012),vec2(0.988));
-      vec2 earthUvGrass=(vec2(0.0,0.0)+earthTileUv)/vec2(4.0,3.0);
-      vec2 earthUvForest=(vec2(1.0,0.0)+clamp(fract(earthUv*0.84),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec2 earthUvFarm=(vec2(0.0,1.0)+clamp(fract(earthUv*0.72),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec2 earthUvSoil=(vec2(1.0,1.0)+clamp(fract(earthUv*0.62),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec2 earthUvUrban=(vec2(1.0,2.0)+clamp(fract(earthUv*0.92),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec2 earthUvSnow=(vec2(2.0,2.0)+clamp(fract(earthUv*0.12),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec2 earthUvRockTop=(vec2(3.0,1.0)+clamp(fract(earthUv*0.82),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec3 earthGrass=texture2D(uEarthTerrainAtlas,earthUvGrass).rgb*vec3(1.04,1.07,1.02);
-      vec3 earthForest=texture2D(uEarthTerrainAtlas,earthUvForest).rgb*vec3(0.92,0.99,0.86);
-      vec3 earthFarm=texture2D(uEarthTerrainAtlas,earthUvFarm).rgb;
-      vec3 earthSoil=texture2D(uEarthTerrainAtlas,earthUvSoil).rgb;
-      vec3 earthUrban=texture2D(uEarthTerrainAtlas,earthUvUrban).rgb*vec3(0.96,0.97,0.97);
-      vec3 earthSnow=texture2D(uEarthTerrainAtlas,earthUvSnow).rgb;
-      vec3 earthRockTop=texture2D(uEarthTerrainAtlas,earthUvRockTop).rgb;
-      vec3 earthRock=earthRockTop;
-      vec3 terrainNormal=normalize(vEarthTerrainNormal);
-      float earthSlope=1.0-abs(terrainNormal.y);
-      float earthRockMix=smoothstep(0.18,0.56,earthSlope);
-      vec2 earthRockSidePosition=abs(terrainNormal.x)>abs(terrainNormal.z)?vEarthTerrainPosition.zy:vEarthTerrainPosition.xy;
-      vec2 earthUvRockSide=(vec2(3.0,1.0)+clamp(fract(earthRockSidePosition*uEarthTerrainRepeat),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
-      vec3 earthRockSide=texture2D(uEarthTerrainAtlas,earthUvRockSide).rgb;
-      earthRock=mix(earthRockTop,earthRockSide,smoothstep(0.14,0.42,earthSlope));
-      vec4 earthCover=texture2D(uEarthLandcoverMask,vEarthCoverUv)*uEarthHasLandcover;
-      vec4 earthCover2=texture2D(uEarthLandcoverMask2,vEarthCoverUv)*uEarthHasLandcover2;
-      float earthForestWeight=smoothstep(0.02,0.74,earthCover.r);
-      float earthGrassWeight=smoothstep(0.02,0.74,earthCover.g);
-      float earthCropWeight=smoothstep(0.02,0.74,earthCover.b);
-      float earthBuiltWeight=smoothstep(0.02,0.74,earthCover.a);
-      float earthBareWeight=smoothstep(0.02,0.74,earthCover2.r);
-      float earthWetWeight=smoothstep(0.02,0.74,earthCover2.g);
-      float earthSnowWeight=smoothstep(0.02,0.74,earthCover2.b);
-      float earthWaterWeight=smoothstep(0.02,0.74,earthCover2.a);
-      float fieldSeason=0.94+0.08*(0.5+0.5*sin(vEarthTerrainPosition.x*0.0013+vEarthTerrainPosition.z*0.0011));
-      vec3 earthCrop=earthFarm*fieldSeason;
-      vec3 earthWet=mix(earthForest,earthSoil,0.44);
-      float earthRockWeight=earthRockMix*mix(0.18,0.82,max(earthBareWeight,earthSnowWeight*0.35));
-      float wGrass=max(0.08,earthGrassWeight);
-      float wForest=earthForestWeight*(1.0-earthRockMix*0.16);
-      float wCrop=earthCropWeight;
-      float wBuilt=earthBuiltWeight;
-      float wSoil=earthBareWeight+earthWetWeight*0.46+earthWaterWeight*0.28;
-      float wSnow=earthSnowWeight;
-      float wRock=earthRockWeight;
-      float totalWeight=max(0.0001,wGrass+wForest+wCrop+wBuilt+wSoil+wSnow+wRock);
-      vec3 coverSurface=(earthGrass*wGrass+earthForest*wForest+earthCrop*wCrop+earthUrban*wBuilt+earthWet*wSoil+earthSnow*wSnow+earthRock*wRock)/totalWeight;
-      vec3 fallbackGround=mix(earthGrass,earthForest,0.20);
-      fallbackGround=mix(fallbackGround,earthRock,earthRockMix*0.56);
-      float coverAmount=clamp(dot(earthCover,vec4(1.0))+dot(earthCover2,vec4(1.0)),0.0,1.0);
-      float coverConfidence=smoothstep(0.018,0.26,coverAmount);
-      vec3 earthSurface=mix(fallbackGround,coverSurface,coverConfidence);
-      earthSurface=clamp(earthSurface,vec3(0.055),vec3(0.98));
-      diffuseColor.rgb=mix(diffuseColor.rgb,earthSurface,uEarthTerrainStrength);
-    `);
+    shader.uniforms.uEarthTerrainWorldBase={value:worldBase};
+    shader.uniforms.uEarthTerrainLatitude={value:latitude};
+    shader.vertexShader=shader.vertexShader.replace("#include <common>",
+      "#include <common>"+newline+
+      "varying vec3 vEarthTerrainPosition;"+newline+
+      "varying vec3 vEarthTerrainNormal;"+newline+
+      "varying vec2 vEarthCoverUv;"+newline+
+      "uniform float uEarthCoverRadius;");
+    shader.vertexShader=shader.vertexShader.replace("#include <project_vertex>",
+      "#include <project_vertex>"+newline+
+      "vEarthTerrainPosition=(modelMatrix*vec4(transformed,1.0)).xyz;"+newline+
+      "vEarthTerrainNormal=normalize(mat3(modelMatrix)*objectNormal);"+newline+
+      "vEarthCoverUv=vec2(position.x/(2.0*uEarthCoverRadius)+0.5,0.5-position.z/(2.0*uEarthCoverRadius));");
+    shader.fragmentShader=shader.fragmentShader.replace("#include <common>",[
+      "#include <common>",
+      "varying vec3 vEarthTerrainPosition;",
+      "varying vec3 vEarthTerrainNormal;",
+      "varying vec2 vEarthCoverUv;",
+      "uniform sampler2D uEarthTerrainAtlas;",
+      "uniform sampler2D uEarthLandcoverMask;",
+      "uniform float uEarthHasLandcover;",
+      "uniform float uEarthTerrainRepeat;",
+      "uniform float uEarthTerrainStrength;",
+      "uniform float uEarthTerrainWorldBase;",
+      "uniform float uEarthTerrainLatitude;",
+      "vec3 earthAtlasSample(vec2 uv,float tile){",
+      "  vec2 cell=vec2(mod(tile,4.0),floor(tile/4.0));",
+      "  vec2 localUv=clamp(fract(uv),vec2(0.018),vec2(0.982));",
+      "  return texture2D(uEarthTerrainAtlas,(cell+localUv)/4.0).rgb;",
+      "}",
+      "float earthHash(vec2 p){",
+      "  vec3 q=fract(vec3(p.xyx)*0.1031);",
+      "  q+=dot(q,q.yzx+33.33);",
+      "  return fract((q.x+q.y)*q.z);",
+      "}",
+      "float earthNoise(vec2 p){",
+      "  vec2 i=floor(p),f=fract(p);",
+      "  f=f*f*(3.0-2.0*f);",
+      "  float a=earthHash(i);",
+      "  float b=earthHash(i+vec2(1.0,0.0));",
+      "  float c=earthHash(i+vec2(0.0,1.0));",
+      "  float d=earthHash(i+vec2(1.0,1.0));",
+      "  return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);",
+      "}"
+    ].join(newline));
+    shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",[
+      "#include <color_fragment>",
+      "// The worker encodes one dominant material ID (0-15) in the mask red channel.",
+      "float earthTile=3.0;",
+      "if(uEarthHasLandcover>0.5){",
+      "  float encoded=texture2D(uEarthLandcoverMask,vEarthCoverUv).r*255.0;",
+      "  earthTile=clamp(floor(encoded/17.0+0.5),0.0,15.0);",
+      "}else{",
+      "  float absLatitude=abs(uEarthTerrainLatitude);",
+      "  float altitude=vEarthTerrainPosition.y+uEarthTerrainWorldBase;",
+      "  float snowLine=5800.0-max(0.0,absLatitude-15.0)*55.0;",
+      "  if(absLatitude<23.5) earthTile=4.0;",
+      "  else if(absLatitude>50.0) earthTile=2.0;",
+      "  if(altitude>2600.0) earthTile=6.0;",
+      "  if(altitude>snowLine) earthTile=7.0;",
+      "}",
+      "vec3 terrainNormal=normalize(vEarthTerrainNormal);",
+      "float terrainSlope=1.0-abs(terrainNormal.y);",
+      "vec2 topUv=vEarthTerrainPosition.xz*uEarthTerrainRepeat;",
+      "vec3 terrainAlbedo=earthAtlasSample(topUv,earthTile);",
+      "// Pay for a second projection only on steep slopes; this avoids stretched cliff textures.",
+      "if(terrainSlope>0.18){",
+      "  vec2 sidePosition=abs(terrainNormal.x)>abs(terrainNormal.z)?vEarthTerrainPosition.zy:vEarthTerrainPosition.xy;",
+      "  vec3 sideAlbedo=earthAtlasSample(sidePosition*uEarthTerrainRepeat,earthTile);",
+      "  terrainAlbedo=mix(terrainAlbedo,sideAlbedo,smoothstep(0.18,0.68,terrainSlope));",
+      "}",
+      "// Low-frequency world-space modulation suppresses obvious repeated-tile patterns.",
+      "float macro=earthNoise(vEarthTerrainPosition.xz*0.0045);",
+      "terrainAlbedo*=mix(0.975,1.025,macro);",
+      "diffuseColor.rgb*=mix(vec3(1.0),terrainAlbedo,uEarthTerrainStrength);"
+    ].join(newline));
     activeShader=shader;
   };
-  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-worldcover-atlas-mobile-v7");
+  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-biome-dominant-triplanar-v1");
   material.userData=material.userData||{};
   const makeLandcoverTexture=(data,size)=>{
     const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.UnsignedByteType);
     texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;
-    texture.magFilter=THREE.LinearFilter;
-    texture.minFilter=LOW_POWER_TEXTURE_DEVICE?THREE.LinearFilter:THREE.LinearMipmapLinearFilter;
-    texture.generateMipmaps=!LOW_POWER_TEXTURE_DEVICE;texture.colorSpace=THREE.NoColorSpace;texture.flipY=false;texture.needsUpdate=true;
+    texture.magFilter=THREE.NearestFilter;
+    texture.minFilter=THREE.NearestFilter;
+    texture.generateMipmaps=false;
+    texture.colorSpace=THREE.NoColorSpace;
+    texture.flipY=false;
+    texture.needsUpdate=true;
     return texture;
   };
-  material.userData.setEarthLandcoverMask=(data,size,data2=null)=>{
+  material.userData.setEarthLandcoverMask=(data,size)=>{
     if(!data||data.length!==size*size*4)return;
     const next=makeLandcoverTexture(data,size);
-    const next2=data2?.length===size*size*4?makeLandcoverTexture(data2,size):null;
-    landcoverTexture?.dispose();landcoverTexture2?.dispose();
-    landcoverTexture=next;landcoverTexture2=next2;
+    landcoverTexture?.dispose();
+    landcoverTexture=next;
     if(activeShader?.uniforms?.uEarthLandcoverMask)activeShader.uniforms.uEarthLandcoverMask.value=next;
-    if(activeShader?.uniforms?.uEarthLandcoverMask2)activeShader.uniforms.uEarthLandcoverMask2.value=next2||next;
     if(activeShader?.uniforms?.uEarthHasLandcover)activeShader.uniforms.uEarthHasLandcover.value=1;
-    if(activeShader?.uniforms?.uEarthHasLandcover2)activeShader.uniforms.uEarthHasLandcover2.value=next2?1:0;
     material.userData.earthLandcoverMask=next;
-    material.userData.earthLandcoverMask2=next2;
   };
   material.userData.earthTerrainRadius=maskRadius;
   return material;
