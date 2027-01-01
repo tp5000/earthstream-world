@@ -4,6 +4,13 @@ const OVERPASS=["https://overpass.private.coffee/api/interpreter","https://overp
 let overpassUnavailableUntil=0;
 let mapApiQueue=Promise.resolve();
 let lastMapApiRequestAt=0;
+const LOW_POWER_MAP_PROFILE=(()=>{
+  const coarse=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
+  const memory=typeof navigator!=="undefined"?Number(navigator.deviceMemory)||0:0;
+  const threads=typeof navigator!=="undefined"?Number(navigator.hardwareConcurrency)||0:0;
+  const saveData=typeof navigator!=="undefined"&&!!navigator.connection?.saveData;
+  return coarse||(memory>0&&memory<=8)||(threads>0&&threads<=8)||saveData;
+})();
 
 async function loadOSMMapBox(box){
   const task=mapApiQueue.then(async()=>{
@@ -12,7 +19,7 @@ async function loadOSMMapBox(box){
     lastMapApiRequestAt=Date.now();
     const url=new URL("/api/osm-region",location.origin);
     url.searchParams.set("bbox",box.join(","));
-    url.searchParams.set("profile",typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches?"mobile":"desktop");
+    url.searchParams.set("profile",LOW_POWER_MAP_PROFILE?"mobile":"desktop");
     const response=await fetch(url,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(35000)});
     if(!response.ok)throw new Error("OpenStreetMap fallback returned "+response.status);
     return response.json();
