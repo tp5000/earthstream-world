@@ -1,6 +1,28 @@
-{
-    "path": "public/src/world/world-scheduler.js",
-    "text": "export class WorldScheduler{\n  constructor(concurrency=3){this.concurrency=concurrency;this.active=0;this.queue=[];this.jobs=new Map();this.sequence=0;}\n  schedule(key,priority,run){\n    const existing=this.jobs.get(key);if(existing)return existing.promise;\n    let resolve,reject;\n    const promise=new Promise((a,b)=>{resolve=a;reject=b;});\n    const job={key,priority:Number(priority)||0,run,resolve,reject,promise,sequence:this.sequence++,controller:new AbortController()};\n    this.jobs.set(key,job);this.queue.push(job);this.queue.sort((a,b)=>b.priority-a.priority||a.sequence-b.sequence);this.drain();return promise;\n  }\n  drain(){\n    while(this.active<this.concurrency&&this.queue.length){\n      const job=this.queue.shift();if(this.jobs.get(job.key)!==job)continue;\n      this.active++;\n      Promise.resolve().then(()=>job.run(job.controller.signal)).then(job.resolve,job.reject).finally(()=>{\n        if(this.jobs.get(job.key)===job)this.jobs.delete(job.key);\n        this.active--;this.drain();\n      });\n    }\n  }\n  cancel(key){\n    const job=this.jobs.get(key);if(!job)return false;\n    job.controller.abort();\n    const index=this.queue.indexOf(job);\n    if(index>=0){this.queue.splice(index,1);this.jobs.delete(key);job.reject(new DOMException(\"Cancelled\",\"AbortError\"));}\n    return true;\n  }\n  get pending(){return this.queue.length+this.active;}\n}\n",
-    "hash": "cb3a6caf3ce13a50a74a56c1307cc809e31683a0511c311966fb46eb2881a7d6",
-    "total_lines": 28
+export class WorldScheduler{
+  constructor(concurrency=3){this.concurrency=concurrency;this.active=0;this.queue=[];this.jobs=new Map();this.sequence=0;}
+  schedule(key,priority,run){
+    const existing=this.jobs.get(key);if(existing)return existing.promise;
+    let resolve,reject;
+    const promise=new Promise((a,b)=>{resolve=a;reject=b;});
+    const job={key,priority:Number(priority)||0,run,resolve,reject,promise,sequence:this.sequence++,controller:new AbortController()};
+    this.jobs.set(key,job);this.queue.push(job);this.queue.sort((a,b)=>b.priority-a.priority||a.sequence-b.sequence);this.drain();return promise;
+  }
+  drain(){
+    while(this.active<this.concurrency&&this.queue.length){
+      const job=this.queue.shift();if(this.jobs.get(job.key)!==job)continue;
+      this.active++;
+      Promise.resolve().then(()=>job.run(job.controller.signal)).then(job.resolve,job.reject).finally(()=>{
+        if(this.jobs.get(job.key)===job)this.jobs.delete(job.key);
+        this.active--;this.drain();
+      });
+    }
+  }
+  cancel(key){
+    const job=this.jobs.get(key);if(!job)return false;
+    job.controller.abort();
+    const index=this.queue.indexOf(job);
+    if(index>=0){this.queue.splice(index,1);this.jobs.delete(key);job.reject(new DOMException("Cancelled","AbortError"));}
+    return true;
+  }
+  get pending(){return this.queue.length+this.active;}
 }
