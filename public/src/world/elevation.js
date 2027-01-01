@@ -25,11 +25,11 @@ function pixelElevation(data,x,y){
   return data[i]*256+data[i+1]+data[i+2]/256-32768;
 }
 function averageElevation(globalX,globalY,tiles){
-  // A gentle 5x5 weighted footprint (~18–22 m at this latitude/zoom)
-  // suppresses isolated raster needles while retaining broad terrain forms.
-  const weights=[1,2,3,2,1];let total=0,totalWeight=0;
+  // A compact 3x3 weighted footprint (~10–13 m at zoom 15) filters pixel
+  // noise without washing out narrow ridges, gullies and hillside contours.
+  const weights=[1,2,1];let total=0,totalWeight=0;
   const centerX=Math.floor(globalX),centerY=Math.floor(globalY);
-  for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
     const px=centerX+dx,py=centerY+dy;
     const tileX=Math.floor(px/TILE_SIZE),tileY=Math.floor(py/TILE_SIZE);
     if(tileY<0||tileY>=ELEV_N)continue;
@@ -37,7 +37,7 @@ function averageElevation(globalX,globalY,tiles){
     const data=tiles.get(wrappedX+","+tileY);if(!data)continue;
     const localX=((px%TILE_SIZE)+TILE_SIZE)%TILE_SIZE;
     const localY=((py%TILE_SIZE)+TILE_SIZE)%TILE_SIZE;
-    const weight=weights[dx+2]*weights[dy+2];
+    const weight=weights[dx+1]*weights[dy+1];
     total+=pixelElevation(data,localX,localY)*weight;totalWeight+=weight;
   }
   return totalWeight?total/totalWeight:NaN;
@@ -97,7 +97,7 @@ export async function buildElevationGrid(origin,{radius=1600,segments=160,onProg
   }
   // Edge-preserving bilateral denoise removes small raster spikes without
   // averaging across real ridgelines or flattening steep mountain faces.
-  const denoiseSource=heights.slice(),spatial=[1,2,1],rangeSigma=48;
+  const denoiseSource=heights.slice(),spatial=[1,2,1],rangeSigma=38;
   for(let row=1;row<segments;row++)for(let col=1;col<segments;col++){
     const i=row*width+col,centre=denoiseSource[i];let sum=0,weightSum=0;
     for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
@@ -107,17 +107,30 @@ export async function buildElevationGrid(origin,{radius=1600,segments=160,onProg
       const weight=spatialWeight*rangeWeight;
       sum+=value*weight;weightSum+=weight;
     }
-    if(weightSum>0)heights[i]=centre+(sum/weightSum-centre)*.34;
+    if(weightSum>0)heights[i]=centre+(sum/weightSum-centre)*.24;
   }
   const base=heights[Math.floor(segments/2)*width+Math.floor(segments/2)];
   let min=Infinity,max=-Infinity;for(const h of heights){min=Math.min(min,h);max=Math.max(max,h);}
+  const cubic=(p0,p1,p2,p3,t)=>{
+    const t2=t*t,t3=t2*t;
+    return .5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2+(-p0+3*p1-3*p2+p3)*t3);
+  };
   const heightAt=(x,z)=>{
     const gx=Math.max(0,Math.min(segments,(x+radius)/(radius*2)*segments));
     const gz=Math.max(0,Math.min(segments,(radius-z)/(radius*2)*segments));
-    const x0=Math.floor(gx),z0=Math.floor(gz),x1=Math.min(segments,x0+1),z1=Math.min(segments,z0+1);
-    const fx=gx-x0,fz=gz-z0;
-    const h00=heights[z0*width+x0],h10=heights[z0*width+x1],h01=heights[z1*width+x0],h11=heights[z1*width+x1];
-    return (h00*(1-fx)+h10*fx)*(1-fz)+(h01*(1-fx)+h11*fx)*fz;
+    const x0=Math.floor(gx),z0=Math.floor(gz),fx=gx-x0,fz=gz-z0;
+    const rows=[],neighbourhood=[];
+    for(let dy=-1;dy<=2;dy++){
+      const row=Math.max(0,Math.min(segments,z0+dy)),samples=[];
+      for(let dx=-1;dx<=2;dx++){
+        const col=Math.max(0,Math.min(segments,x0+dx)),value=heights[row*width+col];
+        samples.push(value);neighbourhood.push(value);
+      }
+      rows.push(cubic(samples[0],samples[1],samples[2],samples[3],fx));
+    }
+    // Clamping to the local 4x4 sample range keeps cubic interpolation smooth
+    // without introducing artificial peaks or troughs between DEM samples.
+    return Math.max(Math.min(...neighbourhood),Math.min(Math.max(...neighbourhood),cubic(rows[0],rows[1],rows[2],rows[3],fz)));
   };
   return {radius,segments,width,heights,base,min,max,heightAt,spikeCorrections,maxSpikeCorrection,source:"Mapzen Terrain Tiles · Terrarium"};
 }
