@@ -117,13 +117,14 @@ export function getBuildingMaterial(style){
 export async function loadSurfaceTextures(renderer){
   const loader=new THREE.TextureLoader();
   const mobile=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
-  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,mobile?2:8);
+  const lowPower=mobile||(navigator.deviceMemory||8)<=8||(navigator.hardwareConcurrency||8)<=8||!!navigator.connection?.saveData;
+  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,lowPower?2:8);
   const queue=Object.entries(FILES),entries=[];
   let cursor=0;
   const loadOne=([name,url])=>new Promise(resolve=>{
     let settled=false;
     const finish=value=>{if(settled)return;settled=true;resolve([name,value]);};
-    const timeout=setTimeout(()=>{console.warn("Surface texture timed out:",name);finish(null);},mobile?14000:18000);
+    const timeout=setTimeout(()=>{console.warn("Surface texture timed out:",name);finish(null);},lowPower?14000:18000);
     loader.load(url,texture=>{
       clearTimeout(timeout);
       texture.colorSpace=(name.endsWith("Normal")||name.endsWith("Roughness"))?THREE.NoColorSpace:THREE.SRGBColorSpace;
@@ -137,7 +138,7 @@ export async function loadSurfaceTextures(renderer){
     });
   });
   const worker=async()=>{while(cursor<queue.length){const item=queue[cursor++];entries.push(await loadOne(item));}};
-  await Promise.all(Array.from({length:mobile?3:6},worker));
+  await Promise.all(Array.from({length:lowPower?3:6},worker));
   textures=Object.fromEntries(entries);
 
   // Source maps are packed into shared atlases. Mobile uses 256 px tiles
