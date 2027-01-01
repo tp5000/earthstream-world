@@ -3,7 +3,7 @@ import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=8";
 import {buildElevationGrid} from "./elevation.js?v=9";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=1";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=2";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
 import {WorldScheduler} from "./world-scheduler.js";
@@ -13,13 +13,17 @@ const WORLD_WIDTH=2*Math.PI*6378137;
 export const WORLD_CHUNK_COLUMNS=Math.round(WORLD_WIDTH/3200);
 export const WORLD_CHUNK_SIZE=WORLD_WIDTH/WORLD_CHUNK_COLUMNS;
 const MOBILE_VIEW=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
-const LOW_POWER_DEVICE=(typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches)||(typeof navigator!=="undefined"&&((navigator.deviceMemory||8)<=8||(navigator.hardwareConcurrency||8)<=8||!!navigator.connection?.saveData));
-export const WORLD_RENDER_DISTANCE=MOBILE_VIEW?2400:LOW_POWER_DEVICE?3200:7200;
-const WORLD_DETAIL_DISTANCE=MOBILE_VIEW?1350:LOW_POWER_DEVICE?1900:4800;
-export const WORLD_LOAD_DISTANCE=MOBILE_VIEW?4500:LOW_POWER_DEVICE?5200:9000;
+const DEVICE_MEMORY_GB=typeof navigator!=="undefined"?Number(navigator.deviceMemory)||0:0;
+const HARDWARE_THREADS=typeof navigator!=="undefined"?Number(navigator.hardwareConcurrency)||0:0;
+const SAVE_DATA=typeof navigator!=="undefined"&&!!navigator.connection?.saveData;
+const LOW_POWER_DEVICE=MOBILE_VIEW||(DEVICE_MEMORY_GB>0&&DEVICE_MEMORY_GB<=8)||(HARDWARE_THREADS>0&&HARDWARE_THREADS<=8)||SAVE_DATA;
+const LOW_POWER_DESKTOP=!MOBILE_VIEW&&LOW_POWER_DEVICE;
+export const WORLD_RENDER_DISTANCE=MOBILE_VIEW?2400:LOW_POWER_DESKTOP?2400:7200;
+const WORLD_DETAIL_DISTANCE=MOBILE_VIEW?1350:LOW_POWER_DESKTOP?1350:4800;
+export const WORLD_LOAD_DISTANCE=MOBILE_VIEW?4500:LOW_POWER_DESKTOP?3900:9000;
 export const WORLD_UNLOAD_DISTANCE=WORLD_LOAD_DISTANCE+1800;
 const HALF=WORLD_CHUNK_SIZE/2;
-const WORLD_SEGMENTS=LOW_POWER_DEVICE?56:88;
+const WORLD_SEGMENTS=LOW_POWER_DESKTOP?44:LOW_POWER_DEVICE?56:88;
 async function retrySource(task,attempts=3){
   let error;
   for(let i=0;i<attempts;i++){
@@ -234,7 +238,7 @@ export class WorldStreamer{
   async loadChunk(chunk,priority=50){
     if(chunk.data)return chunk;
     if(chunk.loading)return chunk.loading;
-    const epoch=this.epoch,id=chunk.id,origin=chunk.origin,cacheKey="osm:earth-v10:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
+    const epoch=this.epoch,id=chunk.id,origin=chunk.origin,cacheKey="osm:earth-v11:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
     const terrainTask=this.scheduler.schedule("elevation:"+epoch+":"+id,priority+10,()=>retrySource(()=>buildElevationGrid(origin,{radius:HALF,segments:WORLD_SEGMENTS})));
     const osmTask=this.scheduler.schedule("osm:"+epoch+":"+id,priority+7,async()=>{
       const cached=await readRegionCache(cacheKey);
@@ -284,7 +288,7 @@ export class WorldStreamer{
   loadOSMRetry(chunk,priority=50){
     if(!chunk.data||chunk.osmLoaded||chunk.osmLoading)return;
     if(chunk.osmRetryAt&&chunk.osmRetryAt>Date.now())return;
-    const epoch=this.epoch,id=chunk.id,cacheKey="osm:earth-v10:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
+    const epoch=this.epoch,id=chunk.id,cacheKey="osm:earth-v11:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
     chunk.osmLoading=this.scheduler.schedule("osm-retry:"+epoch+":"+id,priority+7,async()=>{
       const cached=await readRegionCache(cacheKey);
       if(cached?.elements?.length)return cached;
