@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
-const ROOT="https://earthstream-world.hatchable.site/assets/textures/polyhaven/";
-const TERRAIN_ROOT="https://earthstream-world.hatchable.site/assets/textures/";
+const ROOT="/assets/textures/polyhaven/";
+const TERRAIN_ROOT="/assets/textures/";
 const FILES={
   asphalt:ROOT+"asphalt-01.jpg",
   asphaltNormal:ROOT+"asphalt-01-normal.jpg",
@@ -23,26 +23,26 @@ const FILES={
 let textures={};
 
 const buildingMaterialDefinitions={
-  roofClay:{map:"https://earthstream-world.hatchable.site/assets/buildings/clay-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/clay-roof-normal-2k.jpg",roughness:.88,repeat:1.8},
-  roofAsphalt:{map:"https://earthstream-world.hatchable.site/assets/buildings/asphalt-shingle-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/asphalt-shingle-roof-normal-2k.jpg",roughness:.9,repeat:2.1},
-  roofSlate:{map:"https://earthstream-world.hatchable.site/assets/buildings/slate-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/slate-roof-normal-2k.jpg",roughness:.96,repeat:1.9},
-  roofThatch:{map:"https://earthstream-world.hatchable.site/assets/buildings/thatch-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/thatch-roof-normal-2k.jpg",roughness:1,repeat:1.45},
-  roofGreen:{map:"https://earthstream-world.hatchable.site/assets/buildings/eco-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/eco-roof-normal-2k.jpg",roughness:1,repeat:1.2},
-  roofConcrete:{map:"https://earthstream-world.hatchable.site/assets/buildings/concrete-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.94,repeat:1.35},
-  roofMetal:{map:"https://earthstream-world.hatchable.site/assets/buildings/corrugated-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/corrugated-roof-normal-2k.jpg",roughness:.68,metalness:.28,repeat:1.65},
+  roofClay:{map:"/assets/buildings/clay-roof-2k.jpg",normal:"/assets/buildings/clay-roof-normal-2k.jpg",roughness:.88,repeat:1.8},
+  roofAsphalt:{map:"/assets/buildings/asphalt-shingle-roof-2k.jpg",normal:"/assets/buildings/asphalt-shingle-roof-normal-2k.jpg",roughness:.9,repeat:2.1},
+  roofSlate:{map:"/assets/buildings/slate-roof-2k.jpg",normal:"/assets/buildings/slate-roof-normal-2k.jpg",roughness:.96,repeat:1.9},
+  roofThatch:{map:"/assets/buildings/thatch-roof-2k.jpg",normal:"/assets/buildings/thatch-roof-normal-2k.jpg",roughness:1,repeat:1.45},
+  roofGreen:{map:"/assets/buildings/eco-roof-2k.jpg",normal:"/assets/buildings/eco-roof-normal-2k.jpg",roughness:1,repeat:1.2},
+  roofConcrete:{map:"/assets/buildings/concrete-facade-2k.jpg",normal:"/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.94,repeat:1.35},
+  roofMetal:{map:"/assets/buildings/corrugated-roof-2k.jpg",normal:"/assets/buildings/corrugated-roof-normal-2k.jpg",roughness:.68,metalness:.28,repeat:1.65},
   roofGlass:{color:0x86aab7,roughness:.16,metalness:.2,transparent:true,opacity:.78,depthWrite:false},
-  roofSolar:{map:"https://earthstream-world.hatchable.site/assets/buildings/concrete-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.78,metalness:.12,repeat:1.35},
-  roofGravel:{map:"https://earthstream-world.hatchable.site/assets/buildings/gravel-roof-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/gravel-roof-normal-2k.jpg",roughness:1,repeat:1.5},
+  roofSolar:{map:"/assets/buildings/concrete-facade-2k.jpg",normal:"/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.78,metalness:.12,repeat:1.35},
+  roofGravel:{map:"/assets/buildings/gravel-roof-2k.jpg",normal:"/assets/buildings/gravel-roof-normal-2k.jpg",roughness:1,repeat:1.5},
   roofMembrane:{color:0xe5e1d3,roughness:.72,metalness:.04},
   facadeGlass:{color:0x7895a1,roughness:.17,metalness:.24,transparent:true,opacity:.76,depthWrite:false},
-  facadeBrick:{map:"https://earthstream-world.hatchable.site/assets/buildings/brick-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/brick-facade-normal-2k.jpg",roughness:.94,repeat:1.8},
-  facadeConcrete:{map:"https://earthstream-world.hatchable.site/assets/buildings/concrete-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.96,repeat:1.8},
-  facadeStucco:{map:"https://earthstream-world.hatchable.site/assets/buildings/stucco-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/stucco-facade-normal-2k.jpg",roughness:.94,repeat:1.7},
-  facadeMetal:{map:"https://earthstream-world.hatchable.site/assets/buildings/metal-cladding-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/metal-cladding-normal-2k.jpg",roughness:.55,metalness:.32,repeat:1.8},
-  facadeStone:{map:"https://earthstream-world.hatchable.site/assets/buildings/stone-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/stone-facade-normal-2k.jpg",roughness:1,repeat:1.25},
-  facadeWood:{map:"https://earthstream-world.hatchable.site/assets/buildings/wood-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/wood-facade-normal-2k.jpg",roughness:.9,repeat:1.65},
-  facadeRetail:{map:"https://earthstream-world.hatchable.site/assets/buildings/stucco-facade-2k.jpg",roughness:.82,repeat:1.8},
-  facadeLouver:{map:"https://earthstream-world.hatchable.site/assets/buildings/industrial-facade-2k.jpg",normal:"https://earthstream-world.hatchable.site/assets/buildings/industrial-facade-normal-2k.jpg",roughness:.82,metalness:.16,repeat:1.9},
+  facadeBrick:{map:"/assets/buildings/brick-facade-2k.jpg",normal:"/assets/buildings/brick-facade-normal-2k.jpg",roughness:.94,repeat:1.8},
+  facadeConcrete:{map:"/assets/buildings/concrete-facade-2k.jpg",normal:"/assets/buildings/concrete-facade-normal-2k.jpg",roughness:.96,repeat:1.8},
+  facadeStucco:{map:"/assets/buildings/stucco-facade-2k.jpg",normal:"/assets/buildings/stucco-facade-normal-2k.jpg",roughness:.94,repeat:1.7},
+  facadeMetal:{map:"/assets/buildings/metal-cladding-2k.jpg",normal:"/assets/buildings/metal-cladding-normal-2k.jpg",roughness:.55,metalness:.32,repeat:1.8},
+  facadeStone:{map:"/assets/buildings/stone-facade-2k.jpg",normal:"/assets/buildings/stone-facade-normal-2k.jpg",roughness:1,repeat:1.25},
+  facadeWood:{map:"/assets/buildings/wood-facade-2k.jpg",normal:"/assets/buildings/wood-facade-normal-2k.jpg",roughness:.9,repeat:1.65},
+  facadeRetail:{map:"/assets/buildings/stucco-facade-2k.jpg",roughness:.82,repeat:1.8},
+  facadeLouver:{map:"/assets/buildings/industrial-facade-2k.jpg",normal:"/assets/buildings/industrial-facade-normal-2k.jpg",roughness:.82,metalness:.16,repeat:1.9},
   facadeMembrane:{color:0xdad9cf,roughness:.76}
 };
 const buildingMaterialCache=new Map();
