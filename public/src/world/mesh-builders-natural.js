@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials.js?v=11";
+import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials-natural.js?v=1";
 import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=5";
 const ROAD_SAMPLE_STEP=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches?6:4;
 const roadWidths={motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,service:3.2,living_street:3.5,track:2.8,footway:1.3,path:1.1,cycleway:1.6,steps:1.2};
