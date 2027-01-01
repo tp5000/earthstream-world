@@ -3,7 +3,7 @@ import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=8";
 import {buildElevationGrid} from "./elevation.js?v=10";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=3";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=4";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
 import {WorldScheduler} from "./world-scheduler.js";
@@ -168,13 +168,19 @@ function mergeTrees(primary,secondary,roads=[],buildings=[],maxTrees=LOW_POWER_D
   }
   return result;
 }
-async function sampleCover(cover,radius,maxTrees=700,maxGrass=5200){
+async function sampleCover(cover,radius,maxTrees=700,maxGrass=5200,latitude=0,grid=null){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL("./vegetation-worker.js?v=7",import.meta.url),{type:"module"});
+    const worker=new Worker(new URL("./vegetation-worker.js?v=8",import.meta.url),{type:"module"});
     const timer=setTimeout(()=>{worker.terminate();reject(new Error("Vegetation worker timed out"));},15000);
-    worker.onmessage=event=>{clearTimeout(timer);worker.terminate();resolve({trees:event.data.trees||[],grasses:event.data.grasses||[],surfaceMask:event.data.surfaceMask||null,surfaceMask2:event.data.surfaceMask2||null,surfaceMaskSize:event.data.surfaceMaskSize||256});};
+    worker.onmessage=event=>{clearTimeout(timer);worker.terminate();resolve({trees:event.data.trees||[],grasses:event.data.grasses||[],surfaceMask:event.data.surfaceMask||null,surfaceMaskSize:event.data.surfaceMaskSize||256});};
     worker.onerror=error=>{clearTimeout(timer);worker.terminate();reject(error);};
-    worker.postMessage({pixels:cover.pixels,width:cover.width,height:cover.height,radius,seed:7321,maxTrees,maxGrass},[cover.pixels.buffer]);
+    const elevationHeights=grid?.heights?.slice?.()||null;
+    const transfer=[cover.pixels.buffer];
+    if(elevationHeights?.buffer)transfer.push(elevationHeights.buffer);
+    worker.postMessage({
+      pixels:cover.pixels,width:cover.width,height:cover.height,radius,seed:7321,maxTrees,maxGrass,
+      latitude,elevationHeights,elevationWidth:grid?.width||0,elevationSegments:grid?.segments||0,elevationRadius:grid?.radius||radius
+    },transfer);
   });
 }
 function chunkId(x,y){return EARTH_WORLD_ID+":"+x+":"+y;}
@@ -404,7 +410,7 @@ export class WorldStreamer{
       if(stage===0){
         const terrain=new THREE.Group();terrain.name=chunk.id+"-terrain";
         terrain.position.set(chunk.offsetX,grid.base-this.worldBase,chunk.offsetZ);
-        const mesh=safeBuild("terrain",()=>buildTerrain(grid));
+        const mesh=safeBuild("terrain",()=>buildTerrain(grid,this.worldBase,chunk.origin.lat));
         if(mesh){if(chunk.data.surfaceMask)setTerrainLandcoverMask(mesh,chunk.data.surfaceMask,chunk.data.surfaceMaskSize||256,chunk.data.surfaceMask2||null);terrain.add(mesh);}
         this.layers.terrain.add(terrain);chunk.placements.terrain=terrain;
         chunk.rendered=true;chunk.renderStage=1;
@@ -583,7 +589,7 @@ export class WorldStreamer{
       if(epoch!==this.epoch||this.chunks.get(id)!==chunk)return;
       let coverData={trees:[],grasses:[]};
       if(cover?.pixels){
-        try{coverData=await sampleCover(cover,HALF,LOW_POWER_DEVICE?1200:720,LOW_POWER_DEVICE?1600:4400);}catch(error){console.info("WorldCover vegetation fallback:",error.message);}
+        try{coverData=await sampleCover(cover,HALF,LOW_POWER_DEVICE?1200:720,LOW_POWER_DEVICE?1600:4400,chunk.origin.lat,chunk.data.grid);}catch(error){console.info("WorldCover vegetation fallback:",error.message);}
       }
       if(epoch!==this.epoch||this.chunks.get(id)!==chunk)return;
       const {grid,features}=chunk.data;
