@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=8";
-import {buildElevationGrid} from "./elevation.js?v=9";
+import {buildElevationGrid} from "./elevation.js?v=10";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=2";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=3";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
 import {WorldScheduler} from "./world-scheduler.js";
@@ -170,7 +170,7 @@ function mergeTrees(primary,secondary,roads=[],buildings=[],maxTrees=LOW_POWER_D
 }
 async function sampleCover(cover,radius,maxTrees=700,maxGrass=5200){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL("./vegetation-worker.js?v=6",import.meta.url),{type:"module"});
+    const worker=new Worker(new URL("./vegetation-worker.js?v=7",import.meta.url),{type:"module"});
     const timer=setTimeout(()=>{worker.terminate();reject(new Error("Vegetation worker timed out"));},15000);
     worker.onmessage=event=>{clearTimeout(timer);worker.terminate();resolve({trees:event.data.trees||[],grasses:event.data.grasses||[],surfaceMask:event.data.surfaceMask||null,surfaceMask2:event.data.surfaceMask2||null,surfaceMaskSize:event.data.surfaceMaskSize||192});};
     worker.onerror=error=>{clearTimeout(timer);worker.terminate();reject(error);};
