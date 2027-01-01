@@ -158,7 +158,7 @@ export async function loadSurfaceTextures(renderer){
 
   // Source maps are packed into shared atlases. Mobile uses 256 px tiles
   // to limit decoded texture memory; desktop uses 512 px tiles.
-  const tileSize=lowPower?384:768;
+  const tileSize=lowPower?512:768;
   const makeAtlas=(tiles,columns,rows,label)=>{
     const canvas=document.createElement("canvas");
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
