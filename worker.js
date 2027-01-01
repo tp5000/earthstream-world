@@ -226,6 +226,17 @@ export default {
       return osmRegion({query:Object.fromEntries(url.searchParams.entries())},res);
     }
     if(!env.ASSETS) return new Response("Static asset binding is missing.",{status:500});
-    return env.ASSETS.fetch(request);
+    const assetResponse=await env.ASSETS.fetch(request);
+    if(!assetResponse.ok) return assetResponse;
+    const pathname=url.pathname;
+    const mime=pathname==="/"||pathname.endsWith(".html")?"text/html; charset=utf-8":
+      pathname.endsWith(".css")?"text/css; charset=utf-8":
+      pathname.endsWith(".js")?"text/javascript; charset=utf-8":
+      pathname.endsWith(".json")?"application/json; charset=utf-8":null;
+    if(!mime) return assetResponse;
+    const headers=new Headers(assetResponse.headers);
+    headers.set("Content-Type",mime);
+    headers.set("X-Content-Type-Options","nosniff");
+    return new Response(assetResponse.body,{status:assetResponse.status,statusText:assetResponse.statusText,headers});
   }
 };
