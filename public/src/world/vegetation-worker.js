@@ -14,22 +14,81 @@ function capEvenly(items,limit){
   return filtered;
 }
 self.onmessage=event=>{
-  const {pixels,width,height,radius,seed=7321,maxTrees=3600,maxGrass=5200}=event.data;
+  const {
+    pixels,width,height,radius,seed=7321,maxTrees=3600,maxGrass=5200,
+    latitude=0,elevationHeights=null,elevationWidth=0,elevationSegments=0,elevationRadius=radius
+  }=event.data;
   const trees=[],grasses=[];
   let treePixels=0,shrubPixels=0,grassPixels=0;
-  // Two RGBA masks preserve eight ESA WorldCover classes without
-  // sending satellite imagery into the renderer as a stretched ground texture.
-  const surfaceSize=256,surfaceCounts=new Uint16Array(surfaceSize*surfaceSize*8);
+  // A compact 16-bit histogram chooses one dominant material for each surface cell.
+  // This removes the broad multi-biome averaging that produced the cartoony patches.
+  const surfaceSize=256,surfaceCounts=new Uint16Array(surfaceSize*surfaceSize*16);
   const surfaceSamples=new Uint8Array(surfaceSize*surfaceSize);
-  const addSurface=(x,y,forest,grass,crop,built,bare,wet,snow,water)=>{
+  const clamp=(value,min,max)=>Math.max(min,Math.min(max,value));
+  const sampleElevation=(x,y)=>{
+    if(!elevationHeights||!elevationWidth||!elevationSegments||elevationHeights.length!==elevationWidth*elevationWidth)return NaN;
+    const worldX=((x+.5)/width*2-1)*radius;
+    const worldZ=(1-(y+.5)/height*2)*radius;
+    const gx=clamp((worldX+elevationRadius)/(2*elevationRadius)*elevationSegments,0,elevationSegments);
+    const gz=clamp((elevationRadius-worldZ)/(2*elevationRadius)*elevationSegments,0,elevationSegments);
+    const x0=Math.min(elevationSegments-1,Math.floor(gx)),z0=Math.min(elevationSegments-1,Math.floor(gz));
+    const fx=gx-x0,fz=gz-z0;
+    const a=elevationHeights[z0*elevationWidth+x0],b=elevationHeights[z0*elevationWidth+x0+1];
+    const c=elevationHeights[(z0+1)*elevationWidth+x0],d=elevationHeights[(z0+1)*elevationWidth+x0+1];
+    return (a*(1-fx)+b*fx)*(1-fz)+(c*(1-fx)+d*fx)*fz;
+  };
+  const selectMaterial=(x,y,classes)=>{
+    const altitude=sampleElevation(x,y),absLatitude=Math.abs(latitude);
+    const tropical=absLatitude<23.5,subtropical=absLatitude<38;
+    const boreal=absLatitude>=50,polar=absLatitude>=66;
+    const alpineLimit=polar?850:boreal?1550:tropical?2850:2350;
+    const highAlpine=Number.isFinite(altitude)&&altitude>alpineLimit;
+    const snowLine=5850-Math.max(0,absLatitude-15)*68;
+    const {
+      tree,mangrove,shrub,grass,crop,built,bare,wet,snow,water,moss
+    }=classes;
+    if(snow||(Number.isFinite(altitude)&&altitude>snowLine+350&&(grass||shrub)))return 7;
+    if(water)return 11;
+    if(wet||mangrove)return 8;
+    if(tree){
+      if(highAlpine)return altitude>snowLine?7:6;
+      if(tropical)return 0;
+      if(boreal||altitude>2150)return 2;
+      return 1;
+    }
+    if(shrub){
+      if(highAlpine)return 13;
+      if(tropical||subtropical)return 4;
+      if(polar)return 13;
+      return 14;
+    }
+    if(grass){
+      if(highAlpine)return 13;
+      if(polar)return 13;
+      if(tropical||subtropical)return 4;
+      return 3;
+    }
+    if(crop)return 9;
+    if(built)return 10;
+    if(bare){
+      if(highAlpine)return 15;
+      if(tropical||subtropical)return 5;
+      return 12;
+    }
+    if(moss)return tropical?0:1;
+    if(highAlpine)return 6;
+    if(tropical)return 4;
+    if(boreal)return 2;
+    return 3;
+  };
+  const addSurface=(x,y,material)=>{
     const mx=Math.min(surfaceSize-1,Math.floor(x*surfaceSize/width));
     const my=Math.min(surfaceSize-1,Math.floor(y*surfaceSize/height));
-    const cell=my*surfaceSize+mx,offset=cell*8;
-    const values=[forest,grass,crop,built,bare,wet,snow,water];
-    for(let channel=0;channel<8;channel++)surfaceCounts[offset+channel]+=Math.round(values[channel]*255);
+    const cell=my*surfaceSize+mx,offset=cell*16;
+    surfaceCounts[offset+material]++;
     surfaceSamples[cell]++;
   };
-  // ESA WorldCover palette: tree, shrub, grass, crop, built-up, bare,
+  // ESA WorldCover palette: tree, shrub, grass, crop, built, bare, snow,
   // water, wetland, mangrove and moss/lichen.
   for(let y=0;y<height;y++)for(let x=0;x<width;x++){
     const i=(y*width+x)*4,r=pixels[i],g=pixels[i+1],b=pixels[i+2],a=pixels[i+3];
@@ -45,18 +104,11 @@ self.onmessage=event=>{
     const isWetland=!isWater&&colourNear(r,g,b,[0,150,160],58);
     const isMoss=colourNear(r,g,b,[250,230,160],54);
     const isSnow=colourNear(r,g,b,[240,240,240],40);
-    let forest=0,grass=0,crop=0,built=0,bare=0,wet=0,snow=0,water=0;
-    if(isTree||isMangrove)forest=1;
-    else if(isShrub){forest=.72;grass=.28;}
-    else if(isGrass)grass=1;
-    else if(isCrop)crop=1;
-    else if(isBuilt)built=1;
-    else if(isSnow)snow=1;
-    else if(isBare)bare=1;
-    else if(isWetland){wet=1;forest=.12;}
-    else if(isWater)water=1;
-    else if(isMoss){forest=.34;grass=.66;}
-    addSurface(x,y,forest,grass,crop,built,bare,wet,snow,water);
+    const classes={
+      tree:isTree,shrub:isShrub,grass:isGrass,crop:isCrop,built:isBuilt,
+      bare:isBare,wet:isWetland,snow:isSnow,water:isWater,mangrove:isMangrove,moss:isMoss
+    };
+    addSurface(x,y,selectMaterial(x,y,classes));
 
     const seedValue=hash(x,y,seed);
     const worldX=((x+.5)/width*2-1)*radius;
@@ -72,26 +124,42 @@ self.onmessage=event=>{
         trees.push(item);
       }
     }else if(isGrass||isCrop){
-      // Cropland uses dry field colour, but its random ornamental grass density stays low.
+      // Keep the land-cover-driven grass density conservative on cropland.
       if(seedValue>(isGrass ? .28 : .035))continue;
       grassPixels++;
       grasses.push({x:worldX+(hash(x,y,seed+41)-.5)*1.2,z:worldZ+(hash(x,y,seed+43)-.5)*1.2,scale:.65+hash(x,y,seed+47)*.75});
     }
   }
   const surfaceMask=new Uint8Array(surfaceSize*surfaceSize*4);
-  const surfaceMask2=new Uint8Array(surfaceSize*surfaceSize*4);
   for(let cell=0;cell<surfaceSamples.length;cell++){
-    const samples=surfaceSamples[cell];if(!samples)continue;
-    const from=cell*8,to=cell*4;
-    for(let channel=0;channel<4;channel++){
-      surfaceMask[to+channel]=Math.min(255,Math.round(surfaceCounts[from+channel]/samples));
-      surfaceMask2[to+channel]=Math.min(255,Math.round(surfaceCounts[from+channel+4]/samples));
+    let material=3,best=-1;
+    const from=cell*16;
+    for(let index=0;index<16;index++){
+      const count=surfaceCounts[from+index];
+      if(count>best){best=count;material=index;}
     }
+    if(surfaceSamples[cell]===0){
+      const fallbackAltitude=sampleElevation(
+        Math.min(width-1,Math.floor((cell%surfaceSize+.5)*width/surfaceSize)),
+        Math.min(height-1,Math.floor((Math.floor(cell/surfaceSize)+.5)*height/surfaceSize))
+      );
+      const absLatitude=Math.abs(latitude);
+      const snowLine=5850-Math.max(0,absLatitude-15)*68;
+      if(Number.isFinite(fallbackAltitude)&&fallbackAltitude>snowLine)material=7;
+      else if(Number.isFinite(fallbackAltitude)&&fallbackAltitude>2600)material=6;
+      else if(absLatitude<23.5)material=4;
+      else if(absLatitude>50)material=2;
+    }
+    const to=cell*4;
+    surfaceMask[to]=material*17;
+    surfaceMask[to+1]=0;
+    surfaceMask[to+2]=0;
+    surfaceMask[to+3]=255;
   }
   self.postMessage({
     trees:capEvenly(trees,maxTrees),
     grasses:capEvenly(grasses,maxGrass),
-    surfaceMask,surfaceMask2,surfaceMaskSize:surfaceSize,
+    surfaceMask,surfaceMaskSize:surfaceSize,
     treePixels,shrubPixels,grassPixels
-  },[surfaceMask.buffer,surfaceMask2.buffer]);
+  },[surfaceMask.buffer]);
 };
