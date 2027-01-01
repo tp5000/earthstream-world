@@ -1,6 +1,54 @@
-{
-    "path": "public/src/world/world-cache.js",
-    "text": "const DB_NAME=\"earthstream-world-cache-v1\",DB_VERSION=2,STORE=\"regions\",META=\"region-lru\",MAX_CACHED_REGIONS=64;\nlet databasePromise=null;\nfunction openDatabase(){\n  if(databasePromise)return databasePromise;\n  databasePromise=new Promise((resolve,reject)=>{\n    if(!(\"indexedDB\" in window)){resolve(null);return;}\n    const request=indexedDB.open(DB_NAME,DB_VERSION);\n    request.onupgradeneeded=()=>{\n      const db=request.result;\n      if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:\"key\"});\n      if(!db.objectStoreNames.contains(META))db.createObjectStore(META,{keyPath:\"key\"});\n    };\n    request.onsuccess=()=>resolve(request.result);\n    request.onerror=()=>reject(request.error);\n  }).catch(error=>{databasePromise=null;throw error;});\n  return databasePromise;\n}\nexport async function readRegionCache(key,maxAgeMs=86400000){\n  try{\n    const db=await openDatabase();if(!db)return null;\n    return await new Promise((resolve,reject)=>{\n      const tx=db.transaction([STORE,META],\"readwrite\"),store=tx.objectStore(STORE),lru=tx.objectStore(META);\n      const request=store.get(key);\n      request.onsuccess=()=>{\n        const row=request.result;\n        if(row&&Date.now()-row.savedAt<maxAgeMs){\n          lru.put({key,lastUsed:Date.now()});resolve(row.value);\n        }else{\n          if(row)store.delete(key);\n          lru.delete(key);resolve(null);\n        }\n      };\n      tx.onerror=()=>reject(tx.error||request.error);\n      tx.onabort=()=>reject(tx.error||new Error(\"World cache read aborted.\"));\n    });\n  }catch{return null;}\n}\nexport async function writeRegionCache(key,value){\n  try{\n    const db=await openDatabase();if(!db)return;\n    await new Promise((resolve,reject)=>{\n      const tx=db.transaction([STORE,META],\"readwrite\"),store=tx.objectStore(STORE),lru=tx.objectStore(META),now=Date.now();\n      store.put({key,value,savedAt:now});lru.put({key,lastUsed:now});\n      const indexRequest=lru.getAll();\n      indexRequest.onsuccess=()=>{\n        const rows=indexRequest.result.sort((a,b)=>b.lastUsed-a.lastUsed);\n        for(const stale of rows.slice(MAX_CACHED_REGIONS)){store.delete(stale.key);lru.delete(stale.key);}\n      };\n      tx.oncomplete=resolve;\n      tx.onerror=()=>reject(tx.error);\n      tx.onabort=()=>reject(tx.error||new Error(\"World cache write aborted.\"));\n    });\n  }catch(error){console.warn(\"World cache write skipped:\",error);}\n}\n",
-    "hash": "78daca9c4e81f7efcb05416d04986ff873183593cea144c0b70853f5cf9c55f0",
-    "total_lines": 54
+const DB_NAME="earthstream-world-cache-v1",DB_VERSION=2,STORE="regions",META="region-lru",MAX_CACHED_REGIONS=64;
+let databasePromise=null;
+function openDatabase(){
+  if(databasePromise)return databasePromise;
+  databasePromise=new Promise((resolve,reject)=>{
+    if(!("indexedDB" in window)){resolve(null);return;}
+    const request=indexedDB.open(DB_NAME,DB_VERSION);
+    request.onupgradeneeded=()=>{
+      const db=request.result;
+      if(!db.objectStoreNames.contains(STORE))db.createObjectStore(STORE,{keyPath:"key"});
+      if(!db.objectStoreNames.contains(META))db.createObjectStore(META,{keyPath:"key"});
+    };
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  }).catch(error=>{databasePromise=null;throw error;});
+  return databasePromise;
+}
+export async function readRegionCache(key,maxAgeMs=86400000){
+  try{
+    const db=await openDatabase();if(!db)return null;
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction([STORE,META],"readwrite"),store=tx.objectStore(STORE),lru=tx.objectStore(META);
+      const request=store.get(key);
+      request.onsuccess=()=>{
+        const row=request.result;
+        if(row&&Date.now()-row.savedAt<maxAgeMs){
+          lru.put({key,lastUsed:Date.now()});resolve(row.value);
+        }else{
+          if(row)store.delete(key);
+          lru.delete(key);resolve(null);
+        }
+      };
+      tx.onerror=()=>reject(tx.error||request.error);
+      tx.onabort=()=>reject(tx.error||new Error("World cache read aborted."));
+    });
+  }catch{return null;}
+}
+export async function writeRegionCache(key,value){
+  try{
+    const db=await openDatabase();if(!db)return;
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction([STORE,META],"readwrite"),store=tx.objectStore(STORE),lru=tx.objectStore(META),now=Date.now();
+      store.put({key,value,savedAt:now});lru.put({key,lastUsed:now});
+      const indexRequest=lru.getAll();
+      indexRequest.onsuccess=()=>{
+        const rows=indexRequest.result.sort((a,b)=>b.lastUsed-a.lastUsed);
+        for(const stale of rows.slice(MAX_CACHED_REGIONS)){store.delete(stale.key);lru.delete(stale.key);}
+      };
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error("World cache write aborted."));
+    });
+  }catch(error){console.warn("World cache write skipped:",error);}
 }
