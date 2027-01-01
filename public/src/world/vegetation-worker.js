@@ -41,9 +41,9 @@ self.onmessage=event=>{
     const altitude=sampleElevation(x,y),absLatitude=Math.abs(latitude);
     const tropical=absLatitude<23.5,subtropical=absLatitude<38;
     const boreal=absLatitude>=50,polar=absLatitude>=66;
-    const alpineLimit=polar?850:boreal?1550:tropical?2850:2350;
+    const alpineLimit=polar?850:boreal?1550:tropical?3400:subtropical?3600:2850;
     const highAlpine=Number.isFinite(altitude)&&altitude>alpineLimit;
-    const hotAridBelt=absLatitude>=15&&absLatitude<=48&&(!Number.isFinite(altitude)||altitude<2200);
+    const hotAridBelt=absLatitude>=15&&absLatitude<=48&&(!Number.isFinite(altitude)||altitude<2600);
     const snowLine=5850-Math.max(0,absLatitude-15)*68;
     const {
       tree,mangrove,shrub,grass,crop,built,bare,wet,snow,water,moss
