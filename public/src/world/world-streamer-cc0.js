@@ -172,7 +172,7 @@ async function sampleCover(cover,radius,maxTrees=700,maxGrass=5200){
   return new Promise((resolve,reject)=>{
     const worker=new Worker(new URL("./vegetation-worker.js?v=7",import.meta.url),{type:"module"});
     const timer=setTimeout(()=>{worker.terminate();reject(new Error("Vegetation worker timed out"));},15000);
-    worker.onmessage=event=>{clearTimeout(timer);worker.terminate();resolve({trees:event.data.trees||[],grasses:event.data.grasses||[],surfaceMask:event.data.surfaceMask||null,surfaceMask2:event.data.surfaceMask2||null,surfaceMaskSize:event.data.surfaceMaskSize||192});};
+    worker.onmessage=event=>{clearTimeout(timer);worker.terminate();resolve({trees:event.data.trees||[],grasses:event.data.grasses||[],surfaceMask:event.data.surfaceMask||null,surfaceMask2:event.data.surfaceMask2||null,surfaceMaskSize:event.data.surfaceMaskSize||256});};
     worker.onerror=error=>{clearTimeout(timer);worker.terminate();reject(error);};
     worker.postMessage({pixels:cover.pixels,width:cover.width,height:cover.height,radius,seed:7321,maxTrees,maxGrass},[cover.pixels.buffer]);
   });
@@ -405,7 +405,7 @@ export class WorldStreamer{
         const terrain=new THREE.Group();terrain.name=chunk.id+"-terrain";
         terrain.position.set(chunk.offsetX,grid.base-this.worldBase,chunk.offsetZ);
         const mesh=safeBuild("terrain",()=>buildTerrain(grid));
-        if(mesh){if(chunk.data.surfaceMask)setTerrainLandcoverMask(mesh,chunk.data.surfaceMask,chunk.data.surfaceMaskSize||192,chunk.data.surfaceMask2||null);terrain.add(mesh);}
+        if(mesh){if(chunk.data.surfaceMask)setTerrainLandcoverMask(mesh,chunk.data.surfaceMask,chunk.data.surfaceMaskSize||256,chunk.data.surfaceMask2||null);terrain.add(mesh);}
         this.layers.terrain.add(terrain);chunk.placements.terrain=terrain;
         chunk.rendered=true;chunk.renderStage=1;
       }else if(stage===1){
@@ -591,7 +591,7 @@ export class WorldStreamer{
       const grasses=mergeTrees([...coverData.grasses,...(chunk.fallbackGrass||[]),...(chunk.proceduralGrasses||[])],[],features.roads,features.buildings,LOW_POWER_DEVICE?600:1900,2.8);
       chunk.data.trees=trees;chunk.data.grasses=grasses;chunk.vegetationLoaded=true;
       if(coverData.surfaceMask){
-        chunk.data.surfaceMask=coverData.surfaceMask;chunk.data.surfaceMask2=coverData.surfaceMask2||null;chunk.data.surfaceMaskSize=coverData.surfaceMaskSize||192;
+        chunk.data.surfaceMask=coverData.surfaceMask;chunk.data.surfaceMask2=coverData.surfaceMask2||null;chunk.data.surfaceMaskSize=coverData.surfaceMaskSize||256;
         const terrainGroup=chunk.placements.terrain;
         const terrainMesh=terrainGroup?.children.find(child=>child.name==="real-elevation-terrain");
         if(terrainMesh)setTerrainLandcoverMask(terrainMesh,coverData.surfaceMask,chunk.data.surfaceMaskSize,coverData.surfaceMask2||null);
