@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials-natural.js?v=4";
+import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials-natural.js?v=5";
 import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=5";
 const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
 const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
@@ -102,7 +102,7 @@ export function sampleTerrainSurface(grid,x,z){
     ?a*(1-fx-fz)+b*fx+c*fz
     :b*(1-fz)+d*(fx+fz-1)+c*(1-fx);
 }
-export function buildTerrain(grid){
+export function buildTerrain(grid,worldBase=0,latitude=0){
   // Keep the mobile-friendly DEM density, but cache its exact render vertices
   // so every feature can drape onto the same triangulated surface.
   const {segments,width:n,step,heights}=getTerrainMeshData(grid),r=grid.radius;
@@ -119,7 +119,7 @@ export function buildTerrain(grid){
     const a=row*n+col,b=a+1,c=a+n,d=c+1;indices.push(a,b,c,b,d,c);
   }
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
-  applyTerrainSurfaces(material,{repeat:.12,strength:1,maskRadius:r});
+  applyTerrainSurfaces(material,{repeat:.22,strength:1,maskRadius:r,worldBase,latitude});
   const mesh=meshFrom(positions,indices,colours,material);mesh.receiveShadow=true;mesh.name="real-elevation-terrain";return mesh;
 }
 export function setTerrainLandcoverMask(mesh,data,size=256,data2=null){
