@@ -184,28 +184,8 @@ export async function loadSurfaceTextures(renderer){
     ["terrainSnow","#d2d5d3"],["terrainWet","#596d57"]
   ];
   textures.terrainAtlas=makeAtlas(terrainTiles,4,3,"terrain");
-  // Turn atlas cell 8 into a natural terraced-hillside surface: grass base with
-  // gently curved exposed-soil risers and narrow green terrace lips.
-  const terraceCanvas=textures.terrainAtlas?.image;
-  const terraceContext=terraceCanvas?.getContext?.("2d");
-  if(terraceContext){
-    const x=0,y=tileSize*2,base=textures.terrainGrass?.image;
-    if(base)terraceContext.drawImage(base,x,y,tileSize,tileSize);
-    terraceContext.save();terraceContext.lineCap="round";terraceContext.lineJoin="round";
-    for(let i=0;i<6;i++){
-      const cy=y+tileSize*(0.13+i*0.145);
-      const contour=(offset,color,width)=>{
-        terraceContext.beginPath();
-        terraceContext.moveTo(x,cy+offset);
-        terraceContext.bezierCurveTo(x+tileSize*0.24,cy-tileSize*0.055+offset,x+tileSize*0.68,cy+tileSize*0.045+offset,x+tileSize,cy+offset);
-        terraceContext.strokeStyle=color;terraceContext.lineWidth=width;terraceContext.stroke();
-      };
-      contour(tileSize*0.018,"rgba(72,56,36,0.72)",tileSize*0.055);
-      contour(-tileSize*0.018,"rgba(151,116,68,0.78)",tileSize*0.026);
-      contour(-tileSize*0.045,"rgba(174,194,116,0.72)",tileSize*0.018);
-    }
-    terraceContext.restore();textures.terrainAtlas.needsUpdate=true;
-  }
+  // Keep the terrain atlas purely photographic: slope detail is supplied by
+  // the rock layer rather than hand-painted contour bands.
   // Roofs and facades use the full-resolution lazy material library above.
   // Only world terrain remains in this atlas; source textures are not reduced.
   textures.rock=textures.terrainRock||null;
@@ -310,75 +290,70 @@ uniform float uEarthCoverRadius;`);
     shader.fragmentShader=shader.fragmentShader.replace("#include <color_fragment>",`
       #include <color_fragment>
       vec2 earthUv=vEarthTerrainPosition.xz*uEarthTerrainRepeat;
-      vec2 earthTileUv=clamp(fract(earthUv),vec2(0.018),vec2(0.982));
+      vec2 earthTileUv=clamp(fract(earthUv),vec2(0.012),vec2(0.988));
       vec2 earthUvGrass=(vec2(0.0,0.0)+earthTileUv)/vec2(4.0,3.0);
-      vec2 earthUvForest=(vec2(1.0,0.0)+clamp(fract(earthUv*0.84),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvForestStony=(vec2(2.0,0.0)+clamp(fract(earthUv*0.68),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvDry=(vec2(3.0,0.0)+clamp(fract(earthUv*0.76),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvFarm=(vec2(0.0,1.0)+clamp(fract(earthUv*0.72),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvSoil=(vec2(1.0,1.0)+clamp(fract(earthUv*0.62),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvSand=(vec2(2.0,1.0)+clamp(fract(earthUv*0.68),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvRock=(vec2(3.0,1.0)+clamp(fract(earthUv*0.82),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvTerraced=(vec2(0.0,2.0)+clamp(fract(earthUv*0.76),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvWet=(vec2(3.0,2.0)+clamp(fract(earthUv*0.70),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvUrban=(vec2(1.0,2.0)+clamp(fract(earthUv*0.92),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec2 earthUvSnow=(vec2(2.0,2.0)+clamp(fract(earthUv*0.12),vec2(0.018),vec2(0.982)))/vec2(4.0,3.0);
-      vec3 earthGrass=texture2D(uEarthTerrainAtlas,earthUvGrass).rgb;
-      vec3 earthForest=texture2D(uEarthTerrainAtlas,earthUvForest).rgb*vec3(0.88,0.96,0.82);
-      vec3 earthForestStony=texture2D(uEarthTerrainAtlas,earthUvForestStony).rgb;
-      vec3 earthDry=texture2D(uEarthTerrainAtlas,earthUvDry).rgb;
+      vec2 earthUvForest=(vec2(1.0,0.0)+clamp(fract(earthUv*0.84),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec2 earthUvFarm=(vec2(0.0,1.0)+clamp(fract(earthUv*0.72),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec2 earthUvSoil=(vec2(1.0,1.0)+clamp(fract(earthUv*0.62),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec2 earthUvUrban=(vec2(1.0,2.0)+clamp(fract(earthUv*0.92),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec2 earthUvSnow=(vec2(2.0,2.0)+clamp(fract(earthUv*0.12),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec2 earthUvRockTop=(vec2(3.0,1.0)+clamp(fract(earthUv*0.82),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec3 earthGrass=texture2D(uEarthTerrainAtlas,earthUvGrass).rgb*vec3(1.04,1.07,1.02);
+      vec3 earthForest=texture2D(uEarthTerrainAtlas,earthUvForest).rgb*vec3(0.92,0.99,0.86);
       vec3 earthFarm=texture2D(uEarthTerrainAtlas,earthUvFarm).rgb;
       vec3 earthSoil=texture2D(uEarthTerrainAtlas,earthUvSoil).rgb;
-      vec3 earthSand=texture2D(uEarthTerrainAtlas,earthUvSand).rgb;
-      vec3 earthRock=texture2D(uEarthTerrainAtlas,earthUvRock).rgb;
-      vec3 earthWet=texture2D(uEarthTerrainAtlas,earthUvWet).rgb;
-      vec3 earthUrban=texture2D(uEarthTerrainAtlas,earthUvUrban).rgb*vec3(0.92,0.94,0.94);
+      vec3 earthUrban=texture2D(uEarthTerrainAtlas,earthUvUrban).rgb*vec3(0.96,0.97,0.97);
       vec3 earthSnow=texture2D(uEarthTerrainAtlas,earthUvSnow).rgb;
-      vec3 earthTerraced=texture2D(uEarthTerrainAtlas,earthUvTerraced).rgb;
+      vec3 earthRockTop=texture2D(uEarthTerrainAtlas,earthUvRockTop).rgb;
+      vec3 earthRock=earthRockTop;
+      vec3 terrainNormal=normalize(vEarthTerrainNormal);
+      float earthSlope=1.0-abs(terrainNormal.y);
+      float earthRockMix=smoothstep(0.18,0.56,earthSlope);
+      vec2 earthRockSidePosition=abs(terrainNormal.x)>abs(terrainNormal.z)?vEarthTerrainPosition.zy:vEarthTerrainPosition.xy;
+      vec2 earthUvRockSide=(vec2(3.0,1.0)+clamp(fract(earthRockSidePosition*uEarthTerrainRepeat),vec2(0.012),vec2(0.988)))/vec2(4.0,3.0);
+      vec3 earthRockSide=texture2D(uEarthTerrainAtlas,earthUvRockSide).rgb;
+      earthRock=mix(earthRockTop,earthRockSide,smoothstep(0.14,0.42,earthSlope));
       vec4 earthCover=texture2D(uEarthLandcoverMask,vEarthCoverUv)*uEarthHasLandcover;
       vec4 earthCover2=texture2D(uEarthLandcoverMask2,vEarthCoverUv)*uEarthHasLandcover2;
-      float earthForestWeight=smoothstep(0.06,0.94,earthCover.r);
-      float earthGrassWeight=smoothstep(0.06,0.94,earthCover.g);
-      float earthCropWeight=smoothstep(0.06,0.94,earthCover.b);
-      float earthBuiltWeight=smoothstep(0.06,0.94,earthCover.a);
-      float earthBareWeight=smoothstep(0.06,0.94,earthCover2.r);
-      float earthWetWeight=smoothstep(0.06,0.94,earthCover2.g);
-      float earthSnowWeight=smoothstep(0.06,0.94,earthCover2.b);
-      float earthWaterWeight=smoothstep(0.06,0.94,earthCover2.a);
-      float earthSlope=1.0-abs(normalize(vEarthTerrainNormal).y);
-      float earthRockMix=smoothstep(0.22,0.72,earthSlope);
-      float earthTerraceWeight=smoothstep(0.075,0.18,earthSlope)*(1.0-smoothstep(0.38,0.58,earthSlope));
-      earthForest=mix(earthForest,earthForestStony,earthRockMix*0.46);
-      float fieldSeason=0.32+0.24*(0.5+0.5*sin(vEarthTerrainPosition.x*0.0021+vEarthTerrainPosition.z*0.0017));
-      vec3 earthCrop=mix(earthFarm,earthDry,fieldSeason);
-      vec3 earthSurface=earthGrass;
-      earthSurface=mix(earthSurface,earthForest,earthForestWeight*0.94);
-      earthSurface=mix(earthSurface,earthTerraced,earthTerraceWeight*(1.0-earthForestWeight)*(1.0-earthRockMix)*0.34);
-      earthSurface=mix(earthSurface,earthCrop,earthCropWeight*0.94);
-      earthSurface=mix(earthSurface,earthUrban,earthBuiltWeight*0.90);
-      earthSurface=mix(earthSurface,earthSoil,earthBareWeight*0.88);
-      earthSurface=mix(earthSurface,earthWet,earthWetWeight*0.84);
-      earthSurface=mix(earthSurface,earthSnow,earthSnowWeight*0.94);
-      earthSurface=mix(earthSurface,earthWet,earthWaterWeight*0.28);
-      earthSurface=mix(earthSurface,earthSand,earthBareWeight*(1.0-earthRockMix)*0.18);
-      earthSurface=mix(earthSurface,earthRock,earthRockMix*max(0.25,earthBareWeight));
-      vec3 fallbackGround=mix(earthGrass,earthForest,0.22);
-      fallbackGround=mix(fallbackGround,earthRock,earthRockMix*0.72);
+      float earthForestWeight=smoothstep(0.02,0.74,earthCover.r);
+      float earthGrassWeight=smoothstep(0.02,0.74,earthCover.g);
+      float earthCropWeight=smoothstep(0.02,0.74,earthCover.b);
+      float earthBuiltWeight=smoothstep(0.02,0.74,earthCover.a);
+      float earthBareWeight=smoothstep(0.02,0.74,earthCover2.r);
+      float earthWetWeight=smoothstep(0.02,0.74,earthCover2.g);
+      float earthSnowWeight=smoothstep(0.02,0.74,earthCover2.b);
+      float earthWaterWeight=smoothstep(0.02,0.74,earthCover2.a);
+      float fieldSeason=0.94+0.08*(0.5+0.5*sin(vEarthTerrainPosition.x*0.0013+vEarthTerrainPosition.z*0.0011));
+      vec3 earthCrop=earthFarm*fieldSeason;
+      vec3 earthWet=mix(earthForest,earthSoil,0.44);
+      float earthRockWeight=earthRockMix*mix(0.18,0.82,max(earthBareWeight,earthSnowWeight*0.35));
+      float wGrass=max(0.08,earthGrassWeight);
+      float wForest=earthForestWeight*(1.0-earthRockMix*0.16);
+      float wCrop=earthCropWeight;
+      float wBuilt=earthBuiltWeight;
+      float wSoil=earthBareWeight+earthWetWeight*0.46+earthWaterWeight*0.28;
+      float wSnow=earthSnowWeight;
+      float wRock=earthRockWeight;
+      float totalWeight=max(0.0001,wGrass+wForest+wCrop+wBuilt+wSoil+wSnow+wRock);
+      vec3 coverSurface=(earthGrass*wGrass+earthForest*wForest+earthCrop*wCrop+earthUrban*wBuilt+earthWet*wSoil+earthSnow*wSnow+earthRock*wRock)/totalWeight;
+      vec3 fallbackGround=mix(earthGrass,earthForest,0.20);
+      fallbackGround=mix(fallbackGround,earthRock,earthRockMix*0.56);
       float coverAmount=clamp(dot(earthCover,vec4(1.0))+dot(earthCover2,vec4(1.0)),0.0,1.0);
-      float coverConfidence=smoothstep(0.025,0.30,coverAmount);
-      earthSurface=mix(fallbackGround,earthSurface,coverConfidence);
-      earthSurface=clamp(earthSurface,vec3(0.065),vec3(0.96));
+      float coverConfidence=smoothstep(0.018,0.26,coverAmount);
+      vec3 earthSurface=mix(fallbackGround,coverSurface,coverConfidence);
+      earthSurface=clamp(earthSurface,vec3(0.055),vec3(0.98));
       diffuseColor.rgb=mix(diffuseColor.rgb,earthSurface,uEarthTerrainStrength);
     `);
     activeShader=shader;
   };
-  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-worldcover-atlas-mobile-v6");
+  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-worldcover-atlas-mobile-v7");
   material.userData=material.userData||{};
   const makeLandcoverTexture=(data,size)=>{
     const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.UnsignedByteType);
     texture.wrapS=THREE.ClampToEdgeWrapping;texture.wrapT=THREE.ClampToEdgeWrapping;
-    texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearFilter;
-    texture.generateMipmaps=false;texture.colorSpace=THREE.NoColorSpace;texture.flipY=false;texture.needsUpdate=true;
+    texture.magFilter=THREE.LinearFilter;
+    texture.minFilter=LOW_POWER_TEXTURE_DEVICE?THREE.LinearFilter:THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps=!LOW_POWER_TEXTURE_DEVICE;texture.colorSpace=THREE.NoColorSpace;texture.flipY=false;texture.needsUpdate=true;
     return texture;
   };
   material.userData.setEarthLandcoverMask=(data,size,data2=null)=>{
