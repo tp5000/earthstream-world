@@ -1,0 +1,494 @@
+[
+  {
+    "sourcePath": "public/assets/textures/asphalt.jpg",
+    "path": "assets/textures/asphalt.jpg",
+    "sha256": "ddf9224e9cfa3eb2998d9097e4cd34bd3630c85e0e6798e5a0a000415a684083",
+    "bytes": 697630
+  },
+  {
+    "sourcePath": "public/assets/textures/forest-ground.jpg",
+    "path": "assets/textures/forest-ground.jpg",
+    "sha256": "3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800",
+    "bytes": 833711
+  },
+  {
+    "sourcePath": "public/assets/textures/grass-path.jpg",
+    "path": "assets/textures/grass-path.jpg",
+    "sha256": "7f30b163739435c11f500f3818c7bb4922bab5f2734cc9ba6dd36817f0c9a8ab",
+    "bytes": 716010
+  },
+  {
+    "sourcePath": "public/assets/textures/concrete-wall.jpg",
+    "path": "assets/textures/concrete-wall.jpg",
+    "sha256": "c3c936da86d57997d9fc4022371c3798c8d438aeecb8f41546104da6d3947c02",
+    "bytes": 79320
+  },
+  {
+    "sourcePath": "public/assets/textures/bark.jpg",
+    "path": "assets/textures/bark.jpg",
+    "sha256": "920fa0bed0c9d78c1d530e99795113afd532d7db746de440f4a85d7c83ed0f1a",
+    "bytes": 659592
+  },
+  {
+    "sourcePath": "public/assets/textures/grass.jpg",
+    "path": "assets/textures/grass.jpg",
+    "sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+    "bytes": 1195394
+  },
+  {
+    "sourcePath": "public/assets/textures/rock.jpg",
+    "path": "assets/textures/rock.jpg",
+    "sha256": "708373b2af7fd07ac8de1500556006aaf904c41a99985a849cacc78874f38eac",
+    "bytes": 785923
+  },
+  {
+    "sourcePath": "public/assets/textures/roof-tiles.jpg",
+    "path": "assets/textures/roof-tiles.jpg",
+    "sha256": "1b30c1f0a9d3f761afb1354d95b36990fc670fac5f811889af8cb2ab682c8e66",
+    "bytes": 1105673
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-forest-floor.jpg",
+    "path": "assets/textures/terrain-forest-floor.jpg",
+    "sha256": "3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800",
+    "bytes": 833711
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-forest-stony.jpg",
+    "path": "assets/textures/terrain-forest-stony.jpg",
+    "sha256": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c",
+    "bytes": 1113899
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-lush-grass.jpg",
+    "path": "assets/textures/terrain-lush-grass.jpg",
+    "sha256": "ae94f2b34597b9108eefd88217f55eccaec6d6b382e858a478ee92df90e66617",
+    "bytes": 955945
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-dry-grass.jpg",
+    "path": "assets/textures/terrain-dry-grass.jpg",
+    "sha256": "8bebfb639ef74f651bc445526c46c845beee52a86d831848b82eb2bbbf2d98ee",
+    "bytes": 1138384
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-bare-soil.jpg",
+    "path": "assets/textures/terrain-bare-soil.jpg",
+    "sha256": "6a039c20e1e702733b88c429c06994cc9403c1a049e72af70750db1ea3e3e743",
+    "bytes": 431838
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-sand.jpg",
+    "path": "assets/textures/terrain-sand.jpg",
+    "sha256": "a73b90eaa6d675ef57e7d48a8cf23e1f412e353ab2e29cf73930b8ecd4e76875",
+    "bytes": 485088
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-rock.jpg",
+    "path": "assets/textures/terrain-rock.jpg",
+    "sha256": "491ac5be54859171730c620ad768a615f600b81ce00d83bbeab8a7aed7b199d8",
+    "bytes": 826834
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-wet-soil.jpg",
+    "path": "assets/textures/terrain-wet-soil.jpg",
+    "sha256": "058b6f12493305ec6b47cb5ea77f013c9e7e58216b34af3700a3d3d7d821732d",
+    "bytes": 527741
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-farm-fields.jpg",
+    "path": "assets/textures/terrain-farm-fields.jpg",
+    "sha256": "991caba24cc555a968b98092bd0dd3a35da849e553012830062eab158c32bb22",
+    "bytes": 717703
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-farm-soil.jpg",
+    "path": "assets/textures/terrain-farm-soil.jpg",
+    "sha256": "bfa2850109d1018ecb25342d9f17a5a81e826f7c67edfcaa7c878b60e62cc010",
+    "bytes": 735837
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-grass-ground.jpg",
+    "path": "assets/textures/terrain-poly-grass-ground.jpg",
+    "sha256": "a79cc5ed65af0f80261b39a383b64a8c5272c5144d724deb43dbc29f0e4cd19b",
+    "bytes": 876584
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-forest-floor.jpg",
+    "path": "assets/textures/terrain-poly-forest-floor.jpg",
+    "sha256": "3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800",
+    "bytes": 833711
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-forest-soil.jpg",
+    "path": "assets/textures/terrain-poly-forest-soil.jpg",
+    "sha256": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c",
+    "bytes": 1113899
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-rocky-ground.jpg",
+    "path": "assets/textures/terrain-poly-rocky-ground.jpg",
+    "sha256": "b3ea55a57b73f89de3ee43cc37f074b3a9fb8bca7301776139be0c5469564a11",
+    "bytes": 872985
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-dry-soil.jpg",
+    "path": "assets/textures/terrain-poly-dry-soil.jpg",
+    "sha256": "6a039c20e1e702733b88c429c06994cc9403c1a049e72af70750db1ea3e3e743",
+    "bytes": 431838
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-farm-furrows.jpg",
+    "path": "assets/textures/terrain-poly-farm-furrows.jpg",
+    "sha256": "991caba24cc555a968b98092bd0dd3a35da849e553012830062eab158c32bb22",
+    "bytes": 717703
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-sand.jpg",
+    "path": "assets/textures/terrain-poly-sand.jpg",
+    "sha256": "a73b90eaa6d675ef57e7d48a8cf23e1f412e353ab2e29cf73930b8ecd4e76875",
+    "bytes": 485088
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-urban-pavement.jpg",
+    "path": "assets/textures/terrain-poly-urban-pavement.jpg",
+    "sha256": "70d3ff969a7421c7ae057b5d16386d11f5e59c6740db643352e1039413f419c4",
+    "bytes": 926197
+  },
+  {
+    "sourcePath": "public/assets/textures/terrain-poly-snow-field.jpg",
+    "path": "assets/textures/terrain-poly-snow-field.jpg",
+    "sha256": "902e1fef8f1bcc2f158fbb118239e29159978fd7b8e241d2d0f404b8dbecf718",
+    "bytes": 754873
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/asphalt-01.jpg",
+    "path": "assets/textures/polyhaven/asphalt-01.jpg",
+    "sha256": "99b6f6bdfbd09279f3f550ac9593336df541aa2319537566eeb3e737d8512010",
+    "bytes": 739513
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/asphalt-01-normal.jpg",
+    "path": "assets/textures/polyhaven/asphalt-01-normal.jpg",
+    "sha256": "b745fd20cfb775ae907786ff0ffe200cedf73f3a6ef4e60c637b85b08e0a4f9a",
+    "bytes": 1237059
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/asphalt-01-roughness.jpg",
+    "path": "assets/textures/polyhaven/asphalt-01-roughness.jpg",
+    "sha256": "147891957807bb03cc565c9daa8a16a4af7713449a0f475c638f78f833ad0646",
+    "bytes": 344964
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/leafy-grass.jpg",
+    "path": "assets/textures/polyhaven/leafy-grass.jpg",
+    "sha256": "cfa40bc9d9417d1852db8753a8d5917f110c40101179f63543c382e39bc05e4a",
+    "bytes": 1195394
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/forest-ground-01.jpg",
+    "path": "assets/textures/polyhaven/forest-ground-01.jpg",
+    "sha256": "3dd6875cb3908e022a3c45ebbffa5e84c670ff2691fbbb6dc9ea4bff88523800",
+    "bytes": 833711
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/forest-ground-04.jpg",
+    "path": "assets/textures/polyhaven/forest-ground-04.jpg",
+    "sha256": "50a4dda30875020c64385261aa7e00e2155b592302fa6794165f58fae73cbd2c",
+    "bytes": 1113899
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/grass-ground.jpg",
+    "path": "assets/textures/polyhaven/grass-ground.jpg",
+    "sha256": "a79cc5ed65af0f80261b39a383b64a8c5272c5144d724deb43dbc29f0e4cd19b",
+    "bytes": 876584
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/dirt.jpg",
+    "path": "assets/textures/polyhaven/dirt.jpg",
+    "sha256": "6ce6ca7e28ed046f7f93fa60dcb29f8cf42cd5a539adc5676675acccfa34efd3",
+    "bytes": 730425
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/brown-mud-dry.jpg",
+    "path": "assets/textures/polyhaven/brown-mud-dry.jpg",
+    "sha256": "a56281b644de614787340f3db45e28d2f72ec32fc19a442f99002bae0ab11398",
+    "bytes": 920456
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/brown-mud-wet.jpg",
+    "path": "assets/textures/polyhaven/brown-mud-wet.jpg",
+    "sha256": "058b6f12493305ec6b47cb5ea77f013c9e7e58216b34af3700a3d3d7d821732d",
+    "bytes": 527741
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/rock-ground-02.jpg",
+    "path": "assets/textures/polyhaven/rock-ground-02.jpg",
+    "sha256": "b3ea55a57b73f89de3ee43cc37f074b3a9fb8bca7301776139be0c5469564a11",
+    "bytes": 872985
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/coast-sand-01.jpg",
+    "path": "assets/textures/polyhaven/coast-sand-01.jpg",
+    "sha256": "58af2e40100f7f405703a86d593af64379f822c4786850def23ecfc921450d54",
+    "bytes": 960614
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/concrete-pavement.jpg",
+    "path": "assets/textures/polyhaven/concrete-pavement.jpg",
+    "sha256": "70d3ff969a7421c7ae057b5d16386d11f5e59c6740db643352e1039413f419c4",
+    "bytes": 926197
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/snow-02.jpg",
+    "path": "assets/textures/polyhaven/snow-02.jpg",
+    "sha256": "523a4e69c90b96d787dd69b897f29a2b3761a017024405c60aa630d1e8e9009a",
+    "bytes": 325497
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/grass-path-2.jpg",
+    "path": "assets/textures/polyhaven/grass-path-2.jpg",
+    "sha256": "7f30b163739435c11f500f3818c7bb4922bab5f2734cc9ba6dd36817f0c9a8ab",
+    "bytes": 716010
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/bark-brown-01.jpg",
+    "path": "assets/textures/polyhaven/bark-brown-01.jpg",
+    "sha256": "4213441aebcb72b9911f5a860e9ce74a61a8f6ce3b9c23d1f204173e7e7f6066",
+    "bytes": 729893
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/blue-plaster-weathered.jpg",
+    "path": "assets/textures/polyhaven/blue-plaster-weathered.jpg",
+    "sha256": "76a149dc21c5e53db9a61e7d65e9398fbaa217f9e75b4206695e32a05dc1e2d3",
+    "bytes": 710236
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/brick-wall-02.jpg",
+    "path": "assets/textures/polyhaven/brick-wall-02.jpg",
+    "sha256": "e80aad85ff49b70af5e554d28adf1009adca409fe5d89c2647595254f972df9c",
+    "bytes": 1032279
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/brick-wall-006.jpg",
+    "path": "assets/textures/polyhaven/brick-wall-006.jpg",
+    "sha256": "4af90c68ddaee080daaa41f3c3d974d47d7549fdf33014d756dd0d6d75622819",
+    "bytes": 1107155
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/clay-plaster.jpg",
+    "path": "assets/textures/polyhaven/clay-plaster.jpg",
+    "sha256": "82e43c68bddebb55a18577ae3cb0d01c02c23f086d342a854ff8a174d9f4fd73",
+    "bytes": 354209
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/clay-roof-tiles.jpg",
+    "path": "assets/textures/polyhaven/clay-roof-tiles.jpg",
+    "sha256": "aac0f4e742a2cce21afb5dfb523b47c720c6a8e2782a312b823608fe3f80eae6",
+    "bytes": 878367
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/grey-roof-tiles.jpg",
+    "path": "assets/textures/polyhaven/grey-roof-tiles.jpg",
+    "sha256": "f61107b70cf56074c9db09384a332620c94c678ed2baabfae78029a8242e49a3",
+    "bytes": 596156
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/roof-tiles.jpg",
+    "path": "assets/textures/polyhaven/roof-tiles.jpg",
+    "sha256": "1b30c1f0a9d3f761afb1354d95b36990fc670fac5f811889af8cb2ab682c8e66",
+    "bytes": 1105673
+  },
+  {
+    "sourcePath": "public/assets/textures/polyhaven/metal-roof.jpg",
+    "path": "assets/textures/polyhaven/metal-roof.jpg",
+    "sha256": "c2c3643bb2e07554f805f56525ec2ffbc23117be95e324af46ac98f56fa7961f",
+    "bytes": 346711
+  },
+  {
+    "sourcePath": "public/assets/characters/realistic-female-character-animation.pack",
+    "path": "assets/characters/realistic-female-character-animation.pack",
+    "sha256": "8fb3c626f1a182069192309e239c241c303ad464517a7989ec8abe6be381d2f5",
+    "bytes": 1981616
+  },
+  {
+    "sourcePath": "public/assets/characters/realistic-female-rigged.glb",
+    "path": "assets/characters/realistic-female-rigged.glb",
+    "sha256": "8fb3c626f1a182069192309e239c241c303ad464517a7989ec8abe6be381d2f5",
+    "bytes": 1981616
+  },
+  {
+    "sourcePath": "public/assets/characters/man-in-bomber-jacket.glb",
+    "path": "assets/characters/man-in-bomber-jacket.glb",
+    "sha256": "d8a62904c3cc33a581d6585d08c73e560c4a17916c33793d655e675334739387",
+    "bytes": 1323576
+  },
+  {
+    "sourcePath": "public/assets/buildings/clay-roof-2k.jpg",
+    "path": "assets/buildings/clay-roof-2k.jpg",
+    "sha256": "6a8b6e747b2ee5131225990fc0d62e0898f787697916c85f4fd01b32fbbf91d2",
+    "bytes": 3143097
+  },
+  {
+    "sourcePath": "public/assets/buildings/slate-roof-2k.jpg",
+    "path": "assets/buildings/slate-roof-2k.jpg",
+    "sha256": "955eb467fc609e4509c2354f0b88755ffa137dac352b651efed95026f4a6aa5c",
+    "bytes": 2083015
+  },
+  {
+    "sourcePath": "public/assets/buildings/thatch-roof-2k.jpg",
+    "path": "assets/buildings/thatch-roof-2k.jpg",
+    "sha256": "dd544436986e9be6ae80996fbd132c67b38c81e8ed1b7c4384a961efe87460b7",
+    "bytes": 3225496
+  },
+  {
+    "sourcePath": "public/assets/buildings/corrugated-roof-2k.jpg",
+    "path": "assets/buildings/corrugated-roof-2k.jpg",
+    "sha256": "d904c2f294c0c8f0f198e115517fcdd6fc3a314d28c10e69881eac2890f028df",
+    "bytes": 2605861
+  },
+  {
+    "sourcePath": "public/assets/buildings/gravel-roof-2k.jpg",
+    "path": "assets/buildings/gravel-roof-2k.jpg",
+    "sha256": "5eb5eec5af1fb33aa572279ad2aafb4ac31f15bd8222b4e2b1361bd9a1007d76",
+    "bytes": 3449100
+  },
+  {
+    "sourcePath": "public/assets/buildings/brick-facade-2k.jpg",
+    "path": "assets/buildings/brick-facade-2k.jpg",
+    "sha256": "58c268fc076af4f8a6f645db037141ae12b6a8e045320ad4526e02e9840753ac",
+    "bytes": 4009824
+  },
+  {
+    "sourcePath": "public/assets/buildings/concrete-facade-2k.jpg",
+    "path": "assets/buildings/concrete-facade-2k.jpg",
+    "sha256": "1c20c0ae8622ff673f6ed76a282f07427fdaaf8c0c073558013fa5c5f3ddbf1f",
+    "bytes": 4355641
+  },
+  {
+    "sourcePath": "public/assets/buildings/stucco-facade-2k.jpg",
+    "path": "assets/buildings/stucco-facade-2k.jpg",
+    "sha256": "794a309cd768446958e7344d058a35626f507fe132fe9160bb4d50434e2e892c",
+    "bytes": 2887168
+  },
+  {
+    "sourcePath": "public/assets/buildings/metal-cladding-2k.jpg",
+    "path": "assets/buildings/metal-cladding-2k.jpg",
+    "sha256": "ef7d2ee4cbfe71a9a720355b4fd61c77be8d85868c1db9222008e587a8dced28",
+    "bytes": 2135634
+  },
+  {
+    "sourcePath": "public/assets/buildings/stone-facade-2k.jpg",
+    "path": "assets/buildings/stone-facade-2k.jpg",
+    "sha256": "fdd5de74512dad2b57cef2dba6caad1fd6df76e3065b62b957eb9190ac7b2028",
+    "bytes": 3712411
+  },
+  {
+    "sourcePath": "public/assets/buildings/wood-facade-2k.jpg",
+    "path": "assets/buildings/wood-facade-2k.jpg",
+    "sha256": "caa1e71809521050fe0753ee7c17aa2faf32055fe53aff013415bc459dd23ea7",
+    "bytes": 2387732
+  },
+  {
+    "sourcePath": "public/assets/buildings/industrial-facade-2k.jpg",
+    "path": "assets/buildings/industrial-facade-2k.jpg",
+    "sha256": "243178a7f3fecb28de5d491716bbea0b8caa6ec032c46e99abf3d3043792f0ee",
+    "bytes": 1140576
+  },
+  {
+    "sourcePath": "public/assets/buildings/clay-roof-normal-2k.jpg",
+    "path": "assets/buildings/clay-roof-normal-2k.jpg",
+    "sha256": "63a8afb8cad6e49f7fc670c42cf0d4e1a711f264b41f0074285a41b1b850cb58",
+    "bytes": 4068632
+  },
+  {
+    "sourcePath": "public/assets/buildings/slate-roof-normal-2k.jpg",
+    "path": "assets/buildings/slate-roof-normal-2k.jpg",
+    "sha256": "f797ad9756e6584736831cf07f79872440a6a4811c80f9bcedd3b20b05c7596d",
+    "bytes": 2741713
+  },
+  {
+    "sourcePath": "public/assets/buildings/thatch-roof-normal-2k.jpg",
+    "path": "assets/buildings/thatch-roof-normal-2k.jpg",
+    "sha256": "e7b71772b830fb1a45f82cb796ace9233e5c331f4c3410aba142d8c69a8710e0",
+    "bytes": 5097746
+  },
+  {
+    "sourcePath": "public/assets/buildings/corrugated-roof-normal-2k.jpg",
+    "path": "assets/buildings/corrugated-roof-normal-2k.jpg",
+    "sha256": "86a2c9e5111ef0354961c355f863868e9705f4ff2f5e3e46220ac1e1425fd892",
+    "bytes": 3453777
+  },
+  {
+    "sourcePath": "public/assets/buildings/brick-facade-normal-2k.jpg",
+    "path": "assets/buildings/brick-facade-normal-2k.jpg",
+    "sha256": "87fb0bb453347772015ba124db0ebb39fb5a9687a8f3e4d77172fabd017a0fd3",
+    "bytes": 4531120
+  },
+  {
+    "sourcePath": "public/assets/buildings/concrete-facade-normal-2k.jpg",
+    "path": "assets/buildings/concrete-facade-normal-2k.jpg",
+    "sha256": "314050848fe4f50e695f05daa4f624e67eda37fc90c9cb6459e50af8463a720d",
+    "bytes": 5351725
+  },
+  {
+    "sourcePath": "public/assets/buildings/metal-cladding-normal-2k.jpg",
+    "path": "assets/buildings/metal-cladding-normal-2k.jpg",
+    "sha256": "4c84ead8a2c11986736b0bbc05ae64cf79498aa49b1d929bbf03b5a06aa6f030",
+    "bytes": 2461045
+  },
+  {
+    "sourcePath": "public/assets/buildings/stone-facade-normal-2k.jpg",
+    "path": "assets/buildings/stone-facade-normal-2k.jpg",
+    "sha256": "14ade9c8ea7fbbadcc28877b94f9fc4567648936fda2c7e77690e5a74b544d56",
+    "bytes": 4186019
+  },
+  {
+    "sourcePath": "public/assets/buildings/asphalt-shingle-roof-2k.jpg",
+    "path": "assets/buildings/asphalt-shingle-roof-2k.jpg",
+    "sha256": "709bf2bd8753197f90c0ea1fc3a735c1e06ffd7cb4aabdb9bd9401f9df607e31",
+    "bytes": 2015524
+  },
+  {
+    "sourcePath": "public/assets/buildings/asphalt-shingle-roof-normal-2k.jpg",
+    "path": "assets/buildings/asphalt-shingle-roof-normal-2k.jpg",
+    "sha256": "9b7c1c1f5d1b99eadc652b4b1553305cff3285f4621aab23de3dff7357b7ecb6",
+    "bytes": 3380372
+  },
+  {
+    "sourcePath": "public/assets/buildings/stucco-facade-normal-2k.jpg",
+    "path": "assets/buildings/stucco-facade-normal-2k.jpg",
+    "sha256": "9d7f80ba4d49da2b6d6a66953e597ff14489d8c50a626cb9d95006878e719c06",
+    "bytes": 4746171
+  },
+  {
+    "sourcePath": "public/assets/buildings/wood-facade-normal-2k.jpg",
+    "path": "assets/buildings/wood-facade-normal-2k.jpg",
+    "sha256": "908d0fe05d5abd963f2e518776bbff0db9617d3ccbb09e5e8503290572caaf27",
+    "bytes": 2906326
+  },
+  {
+    "sourcePath": "public/assets/buildings/industrial-facade-normal-2k.jpg",
+    "path": "assets/buildings/industrial-facade-normal-2k.jpg",
+    "sha256": "27b5d00ced3f6aa10a781c6659c3e0d3c2d52a22344500bad786a8e4ac69e2a0",
+    "bytes": 676845
+  },
+  {
+    "sourcePath": "public/assets/buildings/gravel-roof-normal-2k.jpg",
+    "path": "assets/buildings/gravel-roof-normal-2k.jpg",
+    "sha256": "a6d6155ed388c45833c021f91c59b05c2a1364d195f619263c4561d71e03fb98",
+    "bytes": 5709278
+  },
+  {
+    "sourcePath": "public/assets/buildings/eco-roof-2k.jpg",
+    "path": "assets/buildings/eco-roof-2k.jpg",
+    "sha256": "8e1c6d21365d4b89bc5a35ab664da98a78dbc3ab9ba6100474881c8619a5b113",
+    "bytes": 4766204
+  },
+  {
+    "sourcePath": "public/assets/buildings/eco-roof-normal-2k.jpg",
+    "path": "assets/buildings/eco-roof-normal-2k.jpg",
+    "sha256": "df0cf0ce96e653f033e5b934d5b12995464bda027aa53bd12e329be889aa9f45",
+    "bytes": 6047262
+  }
+]
