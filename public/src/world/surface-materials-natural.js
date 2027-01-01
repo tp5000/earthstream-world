@@ -4,31 +4,6 @@ const PH="https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/";
 const phDiffuse=id=>PH+id+"/"+id+"_diff_2k.jpg";
 const phNormal=id=>PH+id+"/"+id+"_nor_gl_2k.jpg";
 const phRough=id=>PH+id+"/"+id+"_rough_2k.jpg";
-const FILES={
-  // Poly Haven CC0 2K terrain surfaces selected by climate, elevation and land cover.
-  asphalt:phDiffuse("asphalt_01"),
-  asphaltNormal:phNormal("asphalt_01"),
-  asphaltRoughness:phRough("asphalt_01"),
-  bark:phDiffuse("bark_brown_01"),
-  path:phDiffuse("gravel_ground_01"),
-  terrainRainforest:phDiffuse("brown_mud_leaves_01"),
-  terrainTemperateForest:phDiffuse("forrest_ground_01"),
-  terrainBorealForest:phDiffuse("forrest_ground_03"),
-  terrainMeadow:phDiffuse("leafy_grass"),
-  terrainSavanna:phDiffuse("withered_grass"),
-  terrainDesert:phDiffuse("sand_01"),
-  terrainAlpine:phDiffuse("rock_ground"),
-  terrainSnow:phDiffuse("snow_01"),
-  terrainWetland:phDiffuse("damp_sand"),
-  terrainFarmland:phDiffuse("farm_furrows"),
-  terrainUrban:phDiffuse("concrete_pavement"),
-  terrainCoast:phDiffuse("sand_02"),
-  terrainSteppe:phDiffuse("dirt"),
-  terrainTundra:phDiffuse("rocks_ground_02"),
-  terrainScrub:phDiffuse("forest_ground_04"),
-  terrainScree:phDiffuse("rocks_ground_05")
-};
-let textures={};
 const LOW_POWER_TEXTURE_DEVICE=(()=>{
   const coarse=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
   const memory=typeof navigator!=="undefined"?Number(navigator.deviceMemory)||0:0;
@@ -36,6 +11,35 @@ const LOW_POWER_TEXTURE_DEVICE=(()=>{
   const saveData=typeof navigator!=="undefined"&&!!navigator.connection?.saveData;
   return coarse||(memory>0&&memory<=8)||(threads>0&&threads<=8)||saveData;
 })();
+const phTerrainDiffuse=id=>{
+  const resolution=LOW_POWER_TEXTURE_DEVICE?"1k":"2k";
+  return "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/"+resolution+"/"+id+"/"+id+"_diff_"+resolution+".jpg";
+};
+const FILES={
+  // Poly Haven CC0 2K terrain surfaces selected by climate, elevation and land cover.
+  asphalt:phDiffuse("asphalt_01"),
+  asphaltNormal:phNormal("asphalt_01"),
+  asphaltRoughness:phRough("asphalt_01"),
+  bark:phDiffuse("bark_brown_01"),
+  path:phDiffuse("gravel_ground_01"),
+  terrainRainforest:phTerrainDiffuse("brown_mud_leaves_01"),
+  terrainTemperateForest:phTerrainDiffuse("forrest_ground_01"),
+  terrainBorealForest:phTerrainDiffuse("forrest_ground_03"),
+  terrainMeadow:phTerrainDiffuse("leafy_grass"),
+  terrainSavanna:phTerrainDiffuse("withered_grass"),
+  terrainDesert:phTerrainDiffuse("sand_01"),
+  terrainAlpine:phTerrainDiffuse("rock_ground"),
+  terrainSnow:phTerrainDiffuse("snow_01"),
+  terrainWetland:phTerrainDiffuse("damp_sand"),
+  terrainFarmland:phTerrainDiffuse("farm_furrows"),
+  terrainUrban:phTerrainDiffuse("concrete_pavement"),
+  terrainCoast:phTerrainDiffuse("sand_02"),
+  terrainSteppe:phTerrainDiffuse("dirt"),
+  terrainTundra:phTerrainDiffuse("rocks_ground_02"),
+  terrainScrub:phTerrainDiffuse("forest_ground_04"),
+  terrainScree:phTerrainDiffuse("rocks_ground_05")
+};
+let textures={};
 
 const buildingMaterialDefinitions={
   // Real 2K Poly Haven CC0 PBR maps. All are served directly from the source files.
