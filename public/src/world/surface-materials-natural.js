@@ -9,7 +9,7 @@ const FILES={
   asphalt:phDiffuse("asphalt_01"),
   asphaltNormal:phNormal("asphalt_01"),
   asphaltRoughness:phRough("asphalt_01"),
-  bark:"/assets/textures/polyhaven/bark-brown-01.jpg",
+  bark:phDiffuse("bark_brown_01"),
   path:phDiffuse("gravel_ground_01"),
   terrainGrass:phDiffuse("leafy_grass"),
   terrainForest:phDiffuse("forrest_ground_01"),
