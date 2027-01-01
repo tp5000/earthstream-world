@@ -1,6 +1,73 @@
-{
-    "path": "public/src/world/chunk-geometry.js",
-    "text": "const EPS=1e-7;\nfunction samePoint(a,b){return Math.hypot(a.x-b.x,a.z-b.z)<.02;}\nfunction clipSegment(a,b,half){\n  let t0=0,t1=1;const dx=b.x-a.x,dz=b.z-a.z;\n  const tests=[[-dx,a.x+half],[dx,half-a.x],[-dz,a.z+half],[dz,half-a.z]];\n  for(const [p,q] of tests){\n    if(Math.abs(p)<EPS){if(q<0)return null;continue;}\n    const t=q/p;\n    if(p<0){if(t>t1)return null;if(t>t0)t0=t;}\n    else{if(t<t0)return null;if(t<t1)t1=t;}\n  }\n  return [{x:a.x+dx*t0,z:a.z+dz*t0},{x:a.x+dx*t1,z:a.z+dz*t1}];\n}\nfunction clipLine(points,half){\n  const output=[];let current=[];\n  for(let i=1;i<points.length;i++){\n    const segment=clipSegment(points[i-1],points[i],half);\n    if(!segment){if(current.length>1)output.push(current);current=[];continue;}\n    const [a,b]=segment;\n    if(!current.length)current=[a,b];\n    else if(samePoint(current[current.length-1],a))current.push(b);\n    else{if(current.length>1)output.push(current);current=[a,b];}\n    if(Math.hypot(b.x-points[i].x,b.z-points[i].z)>.02){if(current.length>1)output.push(current);current=[];}\n  }\n  if(current.length>1)output.push(current);\n  return output;\n}\nfunction clipEdge(points,inside,intersect){\n  const output=[];if(!points.length)return output;\n  let previous=points[points.length-1],previousInside=inside(previous);\n  for(const current of points){\n    const currentInside=inside(current);\n    if(currentInside){if(!previousInside)output.push(intersect(previous,current));output.push(current);}\n    else if(previousInside)output.push(intersect(previous,current));\n    previous=current;previousInside=currentInside;\n  }\n  return output;\n}\nfunction clipPolygon(ring,half){\n  let points=ring.slice();if(points.length>1&&samePoint(points[0],points[points.length-1]))points.pop();\n  points=clipEdge(points,p=>p.x>=-half,(a,b)=>({x:-half,z:a.z+(b.z-a.z)*(-half-a.x)/(b.x-a.x)}));\n  points=clipEdge(points,p=>p.x<=half,(a,b)=>({x:half,z:a.z+(b.z-a.z)*(half-a.x)/(b.x-a.x)}));\n  points=clipEdge(points,p=>p.z>=-half,(a,b)=>({x:a.x+(b.x-a.x)*(-half-a.z)/(b.z-a.z),z:-half}));\n  points=clipEdge(points,p=>p.z<=half,(a,b)=>({x:a.x+(b.x-a.x)*(half-a.z)/(b.z-a.z),z:half}));\n  if(points.length<3)return [];\n  points.push({...points[0]});return points;\n}\nfunction polygonCentre(points){\n  const ring=points.length>1&&samePoint(points[0],points[points.length-1])?points.slice(0,-1):points;\n  let x=0,z=0;for(const p of ring){x+=p.x;z+=p.z;}\n  return {x:x/ring.length,z:z/ring.length};\n}\nexport function clipFeaturesToChunk(classified,half){\n  const roads=[];\n  for(const road of classified.roads){\n    for(const points of clipLine(road.points,half))if(points.length>1)roads.push({...road,points});\n  }\n  const buildings=classified.buildings.filter(item=>{\n    const centre=polygonCentre(item.points);\n    return Math.abs(centre.x)<=half&&Math.abs(centre.z)<=half;\n  });\n  const areas=[];\n  for(const item of classified.areas){\n    const points=clipPolygon(item.points,half);\n    if(points.length>=4)areas.push({...item,points});\n  }\n  const treeNodes=classified.treeNodes.filter(point=>Math.abs(point.x)<=half&&Math.abs(point.z)<=half);\n  const waterways=[];\n  for(const item of classified.waterways){\n    for(const points of clipLine(item.points,half))if(points.length>1)waterways.push({...item,points});\n  }\n  return {roads,buildings,areas,treeNodes,waterways};\n}\n",
-    "hash": "b777c7a9423fc1d127bb1a1fa9ca6a0c845638fa443acdd62ff39f498cbfda53",
-    "total_lines": 73
+const EPS=1e-7;
+function samePoint(a,b){return Math.hypot(a.x-b.x,a.z-b.z)<.02;}
+function clipSegment(a,b,half){
+  let t0=0,t1=1;const dx=b.x-a.x,dz=b.z-a.z;
+  const tests=[[-dx,a.x+half],[dx,half-a.x],[-dz,a.z+half],[dz,half-a.z]];
+  for(const [p,q] of tests){
+    if(Math.abs(p)<EPS){if(q<0)return null;continue;}
+    const t=q/p;
+    if(p<0){if(t>t1)return null;if(t>t0)t0=t;}
+    else{if(t<t0)return null;if(t<t1)t1=t;}
+  }
+  return [{x:a.x+dx*t0,z:a.z+dz*t0},{x:a.x+dx*t1,z:a.z+dz*t1}];
+}
+function clipLine(points,half){
+  const output=[];let current=[];
+  for(let i=1;i<points.length;i++){
+    const segment=clipSegment(points[i-1],points[i],half);
+    if(!segment){if(current.length>1)output.push(current);current=[];continue;}
+    const [a,b]=segment;
+    if(!current.length)current=[a,b];
+    else if(samePoint(current[current.length-1],a))current.push(b);
+    else{if(current.length>1)output.push(current);current=[a,b];}
+    if(Math.hypot(b.x-points[i].x,b.z-points[i].z)>.02){if(current.length>1)output.push(current);current=[];}
+  }
+  if(current.length>1)output.push(current);
+  return output;
+}
+function clipEdge(points,inside,intersect){
+  const output=[];if(!points.length)return output;
+  let previous=points[points.length-1],previousInside=inside(previous);
+  for(const current of points){
+    const currentInside=inside(current);
+    if(currentInside){if(!previousInside)output.push(intersect(previous,current));output.push(current);}
+    else if(previousInside)output.push(intersect(previous,current));
+    previous=current;previousInside=currentInside;
+  }
+  return output;
+}
+function clipPolygon(ring,half){
+  let points=ring.slice();if(points.length>1&&samePoint(points[0],points[points.length-1]))points.pop();
+  points=clipEdge(points,p=>p.x>=-half,(a,b)=>({x:-half,z:a.z+(b.z-a.z)*(-half-a.x)/(b.x-a.x)}));
+  points=clipEdge(points,p=>p.x<=half,(a,b)=>({x:half,z:a.z+(b.z-a.z)*(half-a.x)/(b.x-a.x)}));
+  points=clipEdge(points,p=>p.z>=-half,(a,b)=>({x:a.x+(b.x-a.x)*(-half-a.z)/(b.z-a.z),z:-half}));
+  points=clipEdge(points,p=>p.z<=half,(a,b)=>({x:a.x+(b.x-a.x)*(half-a.z)/(b.z-a.z),z:half}));
+  if(points.length<3)return [];
+  points.push({...points[0]});return points;
+}
+function polygonCentre(points){
+  const ring=points.length>1&&samePoint(points[0],points[points.length-1])?points.slice(0,-1):points;
+  let x=0,z=0;for(const p of ring){x+=p.x;z+=p.z;}
+  return {x:x/ring.length,z:z/ring.length};
+}
+export function clipFeaturesToChunk(classified,half){
+  const roads=[];
+  for(const road of classified.roads){
+    for(const points of clipLine(road.points,half))if(points.length>1)roads.push({...road,points});
+  }
+  const buildings=classified.buildings.filter(item=>{
+    const centre=polygonCentre(item.points);
+    return Math.abs(centre.x)<=half&&Math.abs(centre.z)<=half;
+  });
+  const areas=[];
+  for(const item of classified.areas){
+    const points=clipPolygon(item.points,half);
+    if(points.length>=4)areas.push({...item,points});
+  }
+  const treeNodes=classified.treeNodes.filter(point=>Math.abs(point.x)<=half&&Math.abs(point.z)<=half);
+  const waterways=[];
+  for(const item of classified.waterways){
+    for(const points of clipLine(item.points,half))if(points.length>1)waterways.push({...item,points});
+  }
+  return {roads,buildings,areas,treeNodes,waterways};
 }
