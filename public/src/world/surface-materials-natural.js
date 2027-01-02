@@ -27,7 +27,7 @@ const FILES={
   terrainRainforest:phTerrainDiffuse("brown_mud_leaves_01"),
   terrainTemperateForest:phTerrainDiffuse("forrest_ground_01"),
   terrainBorealForest:phTerrainDiffuse("forrest_ground_03"),
-  terrainMeadow:phTerrainDiffuse("leafy_grass"),
+  terrainMeadow:phTerrainDiffuse("grass_ground"),
   terrainSavanna:phTerrainDiffuse("withered_grass"),
   terrainDesert:phTerrainDiffuse("sand_01"),
   terrainAlpine:phTerrainDiffuse("rock_ground"),
@@ -314,7 +314,7 @@ vec3 earthAtlasSample(vec2 uv,float tile){
   return material;
 }
 
-export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=1600,worldBase=0,latitude=0}={}){
+export function applyTerrainSurfaces(material,{repeat=.065,strength=1,maskRadius=1600,worldBase=0,latitude=0}={}){
   const atlases=textures.terrainAtlases;
   if(!Array.isArray(atlases)||atlases.length!==4||atlases.some(atlas=>!atlas)){
     // Never leave the first terrain mesh pure white while texture assets load.
@@ -413,7 +413,7 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "vec3 terrainNormal=normalize(vEarthTerrainNormal);",
       "float terrainSlope=1.0-abs(terrainNormal.y);",
       "vec2 topUv=vEarthTerrainPosition.xz*uEarthTerrainRepeat;",
-      "vec3 terrainAlbedo=earthAtlasSample(topUv,earthTile);",
+      "vec3 terrainFine=earthAtlasSample(topUv,earthTile);\n      vec2 terrainMacroUv=topUv*0.47+vec2(13.71,29.23);\n      vec3 terrainMacro=earthAtlasSample(terrainMacroUv,earthTile);\n      vec3 terrainAlbedo=mix(terrainFine,terrainMacro,0.22);",
       "// Pay for a second projection only on steep slopes; this avoids stretched cliff textures.",
       "if(terrainSlope>0.18){",
       "  vec2 sidePosition=abs(terrainNormal.x)>abs(terrainNormal.z)?vEarthTerrainPosition.zy:vEarthTerrainPosition.xy;",
@@ -422,7 +422,7 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "}",
       "// Low-frequency world-space modulation suppresses obvious repeated-tile patterns.",
       "float macro=earthNoise(vEarthTerrainPosition.xz*0.0045);",
-      "terrainAlbedo*=mix(0.975,1.025,macro);",
+      "terrainAlbedo*=mix(0.94,1.06,macro);",
       "diffuseColor.rgb*=mix(vec3(1.0),terrainAlbedo,uEarthTerrainStrength);",
       "// Optional natural-colour Sentinel-2 imagery is blended only when a usable scene covers this chunk.",
       "if(uEarthHasSatellite>0.5){",
@@ -432,7 +432,7 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
     ].join(newline));
     activeShader=shader;
   };
-  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-biome-native-2k-atlases-v2");
+  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-biome-native-2k-anti-tiling-v3");
   material.userData=material.userData||{};
   const makeLandcoverTexture=(data,size)=>{
     const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.UnsignedByteType);
