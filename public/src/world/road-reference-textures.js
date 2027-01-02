@@ -54,8 +54,22 @@ export function roadReferenceTexture(lanes=1,marked=true,baseTexture=null){
    }
    tex.needsUpdate=true;
  }
+ tex.userData.earthstreamSetAsphaltSource=source=>{
+   if(!source?.image)return false;
+   asphaltSource=source;
+   paint();
+   return true;
+ };
  // Poly Haven supplies the asphalt itself; only lane paint is authored here.
  paint();
  cache.set(key,tex);
  return tex;
+}
+export function refreshRoadReferenceTextures(baseTexture){
+ if(!baseTexture?.image)return 0;
+ let updated=0;
+ for(const texture of cache.values()){
+   if(texture.userData?.earthstreamSetAsphaltSource?.(baseTexture))updated++;
+ }
+ return updated;
 }
