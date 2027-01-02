@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=15";
-import {roadLaneCount,roadReferenceTexture,refreshRoadReferenceTextures} from "./road-reference-textures.js?v=7";
+import {roadLaneCount,roadReferenceTexture,refreshRoadReferenceTextures} from "./road-reference-textures.js?v=8";
 const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
 const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
   ((Number(navigator.deviceMemory)||0)>0&&(Number(navigator.deviceMemory)||0)<=8)||
