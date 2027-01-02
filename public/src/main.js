@@ -2,9 +2,9 @@ import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import {formatCoordinate,geoToWorld} from "./core/geo.js?v=2";
 import {geocodePlace} from "./core/data-sources.js?v=13";
-import {PlayerController} from "./world/player-controller.js?v=6";
-import {WorldStreamer,WORLD_RENDER_DISTANCE,WORLD_LOAD_DISTANCE,EARTH_WORLD_ID} from "./world/world-streamer-cc0.js?v=19";
-import {loadSurfaceTextures} from "./world/surface-materials-natural.js?v=10";
+import {PlayerController} from "./world/player-controller.js?v=7";
+import {WorldStreamer,WORLD_RENDER_DISTANCE,WORLD_LOAD_DISTANCE,EARTH_WORLD_ID} from "./world/world-streamer-cc0.js?v=20";
+import {loadSurfaceTextures} from "./world/surface-materials-natural.js?v=11";
 import {createAvatar,updateAvatarPose} from "./world/avatar.js?v=3";
 import {EarthWorldMesh} from "./world/earth-world-mesh.js?v=10";
 
@@ -549,11 +549,14 @@ async function bootEarthstream(){
   progress(5,"Connecting to streamed Earth sectors…");
   await loadRegion(SAMPLE,SAMPLE.name);
   const beginSurfaceTextures=()=>{
-    loadSurfaceTextures(renderer).then(()=>{
+    loadSurfaceTextures(renderer,info=>{
+      const refreshed=worldStreamer.refreshVisibleTerrainMaterials();
+      console.info("EarthStream terrain surface update:",info.stage,info.loaded+"/"+info.total,"2K biome maps; sectors refreshed:",refreshed);
+    }).then(()=>{
       worldStreamer.refreshVisibleTerrainMaterials();
       console.info("EarthStream native-resolution surface materials are ready.");
     }).catch(error=>{
-      console.warn("Surface materials unavailable; keeping safe terrain materials:",error?.message||error);
+      console.warn("Surface materials unavailable; keeping natural fallback terrain:",error?.message||error);
     });
   };
   if(typeof requestIdleCallback==="function")requestIdleCallback(beginSurfaceTextures,{timeout:6000});
