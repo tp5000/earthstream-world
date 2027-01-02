@@ -282,7 +282,7 @@ vec3 earthAtlasSample(vec2 uv,float tile){
 export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=1600,worldBase=0,latitude=0}={}){
   const atlases=textures.terrainAtlases;
   if(!Array.isArray(atlases)||atlases.length!==4||atlases.some(atlas=>!atlas))return material;
-  let landcoverTexture=null,activeShader=null;
+  let landcoverTexture=null,satelliteTexture=null,activeShader=null;
   const previousCompile=material.onBeforeCompile;
   const previousKey=material.customProgramCacheKey?.bind(material);
   const newline=String.fromCharCode(10);
@@ -294,6 +294,8 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
     shader.uniforms.uEarthTerrainAtlas3={value:atlases[3]};
     shader.uniforms.uEarthLandcoverMask={value:landcoverTexture||atlases[0]};
     shader.uniforms.uEarthHasLandcover={value:landcoverTexture?1:0};
+    shader.uniforms.uEarthSatelliteImage={value:satelliteTexture||atlases[0]};
+    shader.uniforms.uEarthHasSatellite={value:satelliteTexture?1:0};
     shader.uniforms.uEarthTerrainRepeat={value:repeat};
     shader.uniforms.uEarthTerrainStrength={value:strength};
     shader.uniforms.uEarthCoverRadius={value:maskRadius};
@@ -321,6 +323,8 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "uniform sampler2D uEarthTerrainAtlas3;",
       "uniform sampler2D uEarthLandcoverMask;",
       "uniform float uEarthHasLandcover;",
+      "uniform sampler2D uEarthSatelliteImage;",
+      "uniform float uEarthHasSatellite;",
       "uniform float uEarthTerrainRepeat;",
       "uniform float uEarthTerrainStrength;",
       "uniform float uEarthTerrainWorldBase;",
@@ -380,7 +384,12 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "// Low-frequency world-space modulation suppresses obvious repeated-tile patterns.",
       "float macro=earthNoise(vEarthTerrainPosition.xz*0.0045);",
       "terrainAlbedo*=mix(0.975,1.025,macro);",
-      "diffuseColor.rgb*=mix(vec3(1.0),terrainAlbedo,uEarthTerrainStrength);"
+      "diffuseColor.rgb*=mix(vec3(1.0),terrainAlbedo,uEarthTerrainStrength);",
+      "// Optional natural-colour Sentinel-2 imagery is blended only when a usable scene covers this chunk.",
+      "if(uEarthHasSatellite>0.5){",
+      "  vec4 satellitePixel=texture2D(uEarthSatelliteImage,vEarthCoverUv);",
+      "  diffuseColor.rgb=mix(diffuseColor.rgb,satellitePixel.rgb,satellitePixel.a*0.82);",
+      "}"
     ].join(newline));
     activeShader=shader;
   };
@@ -406,9 +415,25 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
     if(activeShader?.uniforms?.uEarthHasLandcover)activeShader.uniforms.uEarthHasLandcover.value=1;
     material.userData.earthLandcoverMask=next;
   };
+  material.userData.setEarthSatelliteImage=(data,size)=>{
+    if(!data||data.length!==size*size*4)return;
+    const next=new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.UnsignedByteType);
+    next.wrapS=THREE.ClampToEdgeWrapping;next.wrapT=THREE.ClampToEdgeWrapping;
+    next.magFilter=THREE.LinearFilter;next.minFilter=THREE.LinearMipmapLinearFilter;
+    next.generateMipmaps=true;next.colorSpace=THREE.SRGBColorSpace;next.flipY=false;next.needsUpdate=true;
+    satelliteTexture?.dispose();
+    satelliteTexture=next;
+    if(activeShader?.uniforms?.uEarthSatelliteImage)activeShader.uniforms.uEarthSatelliteImage.value=next;
+    if(activeShader?.uniforms?.uEarthHasSatellite)activeShader.uniforms.uEarthHasSatellite.value=1;
+    material.userData.earthSatelliteImage=next;
+  };
   material.userData.earthTerrainRadius=maskRadius;
   return material;
 }
 export function setTerrainLandcoverMask(material,data,size,data2=null){
   material?.userData?.setEarthLandcoverMask?.(data,size,data2);
+}
+
+export function setTerrainSatelliteImage(material,data,size=256){
+  material?.userData?.setEarthSatelliteImage?.(data,size);
 }
