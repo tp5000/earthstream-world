@@ -208,6 +208,7 @@ function roadSurfaceClass(tags={},type=""){
   if(["rock","rocky","stone","scree","pebblestone"].includes(surface))return "stone";
   if(["gravel","fine_gravel","compacted","pebblestone","gravel_turf"].includes(surface))return "gravel";
   if(["dirt","earth","ground","grass","mud","clay","woodchips","salt"].includes(surface))return surface==="mud"?"mud":"dirt";
+  if(surface==="paved")return ["footway","path","bridleway","steps","pedestrian"].includes(kind)?"concrete":"asphalt";
   if(surface==="unpaved")return tracktype==="grade4"||tracktype==="grade5"?"dirt":"gravel";
   if(tracktype==="grade1"||tracktype==="grade2")return "gravel";
   if(tracktype==="grade3")return "dirt";
@@ -234,7 +235,7 @@ function roadWidthMeters(tags={},type=""){
   if(["footway","path","bridleway","steps","cycleway"].includes(kind))return base;
   const lanes=roadLaneCount(tags,kind,base);
   const laneWidth=["motorway","trunk"].includes(kind)?3.5:3.05;
-  return Math.max(base,lanes*laneWidth+(lanes>1?.6:0));
+  return Math.max(base,lanes*laneWidth+(lanes>1?0.6:0));
 }
 function constrainedRoadProfile(path,grid,type){
   const heights=path.map(p=>sampleTerrainSurface(grid,p.x,p.z)-grid.base);
@@ -346,7 +347,7 @@ export function buildRoads(features,grid,options={}){
     const path=sampleRoadPath(curvedPoints,grid,Math.min(ROAD_SAMPLE_STEP,2*grid.radius/(grid.width-1)));if(path.length<2)continue;
     const half=clampRoad(width*.5,.45,14);
     const isPedestrianWay=["footway","path","bridleway","steps","cycleway"].includes(road.type);
-    const shoulderWidth=isBridge?0:isPedestrianWay?.12:clampRoad(half*.22,.25,1.35);
+    const shoulderWidth=isBridge?0:(isPedestrianWay?0.12:clampRoad(half*.22,.25,1.35));
     const mappedLanes=roadLaneCount(tags,road.type,width);
     const roadBatch=getRoadBatch(surfaceClass,mappedLanes),crossSection=[-1,-.5,0,.5,1];
     // Existing mapped roads follow the authoritative DEM; a global grade clamp can bury
@@ -423,40 +424,44 @@ export function buildRoads(features,grid,options={}){
   const baseAsphalt=getSurfaceTexture("asphalt");
   // Shared paved hubs fill the corners between adjoining road strips. They
   // are built only for shared OSM nodes and use unmarked asphalt at the centre.
-  const intersectionPos=[],intersectionIdx=[],intersectionCol=[],intersectionUvs=[];
+  const intersectionBatches=new Map();
   let intersectionCount=0;
   for(const junction of junctionSections.values()){
     if(junction.roads.size<2)continue;
+    const choices=[...junction.surfaceClasses.entries()].sort((a,b)=>b[1]-a[1]);
+    const surfaceClass=choices[0]?.[0]||"asphalt";
     const hull=convexHullXZ(junction.points);
     if(hull.length<3)continue;
     let area=0;
     for(let i=0;i<hull.length;i++){const a=hull[i],b=hull[(i+1)%hull.length];area+=a.x*b.z-b.x*a.z;}
-    if(Math.abs(area)<1.2)continue;
+    if(Math.abs(area)<.22)continue;
     const contour=hull.map(point=>new THREE.Vector2(point.x,-point.z));
     let triangles=[];try{triangles=THREE.ShapeUtils.triangulateShape(contour,[]);}catch{}
     if(!triangles.length)continue;
-    const base=intersectionPos.length/3;
-    for(const point of hull){
-      intersectionPos.push(point.x,sampleTerrainSurface(grid,point.x,point.z)-grid.base+.355,point.z);
-      pushColour(intersectionCol,[1,1,1]);
-      intersectionUvs.push(point.x/18,point.z/18);
+    let batch=intersectionBatches.get(surfaceClass);
+    if(!batch){
+      batch={positions:[],indices:[],colours:[],uvs:[]};
+      intersectionBatches.set(surfaceClass,batch);
     }
-    for(const triangle of triangles)intersectionIdx.push(base+triangle[0],base+triangle[1],base+triangle[2]);
+    const base=batch.positions.length/3;
+    for(const point of hull){
+      batch.positions.push(point.x,sampleTerrainSurface(grid,point.x,point.z)-grid.base+.355,point.z);
+      pushColour(batch.colours,[1,1,1]);
+      batch.uvs.push(point.x/18,point.z/18);
+    }
+    for(const triangle of triangles)batch.indices.push(base+triangle[0],base+triangle[1],base+triangle[2]);
     intersectionCount++;
   }
-  if(intersectionIdx.length){
-    for(const junction of junctionSections.values()){
-      if(junction.roads.size<2)continue;
-      const choices=[...junction.surfaceClasses.entries()].sort((a,b)=>b[1]-a[1]);
-      junction.surfaceClass=choices[0]?.[0]||"asphalt";
-    }
-    const hubSurface=[...junctionSections.values()].find(j=>j.surfaceClass&&j.surfaceClass!=="asphalt")?.surfaceClass;
-    if(hubSurface){
-      const textureName=ROAD_SURFACE_MAP[hubSurface]||"roadGravel";
-      addRoadMesh(group,intersectionPos,intersectionIdx,intersectionCol,"road-intersection-hubs",{roughness:.98},{name:textureName,repeat:ROAD_SURFACE_SCALE[hubSurface]||.3,strength:.82,projection:"xz"},intersectionUvs);
-    }else{
+  for(const [surfaceClass,batch] of intersectionBatches){
+    if(!batch.indices.length)continue;
+    if(surfaceClass==="asphalt"){
       const junctionTexture=roadReferenceTexture(1,false,baseAsphalt);
-      addRoadMesh(group,intersectionPos,intersectionIdx,intersectionCol,"road-intersection-hubs",{roughness:.98},null,intersectionUvs,junctionTexture);
+      addRoadMesh(group,batch.positions,batch.indices,batch.colours,"road-intersection-hubs",{roughness:.98},null,batch.uvs,junctionTexture);
+    }else{
+      const textureName=ROAD_SURFACE_MAP[surfaceClass]||"roadGravel";
+      addRoadMesh(group,batch.positions,batch.indices,batch.colours,"road-intersection-hubs-"+surfaceClass,{roughness:1},{
+        name:textureName,repeat:ROAD_SURFACE_SCALE[surfaceClass]||.3,strength:.86,projection:"xz"
+      },batch.uvs);
     }
   }
   const laneStats={local:0,single:0,double:0};
