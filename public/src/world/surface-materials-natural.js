@@ -84,12 +84,15 @@ const buildingMaterialCache=new Map();
 const buildingTextureCache=new Map();
 const buildingTextureQueue=[];
 const buildingImageLoader=new THREE.ImageLoader();
+buildingImageLoader.setCrossOrigin("anonymous");
 let activeBuildingTextureLoads=0;
 const maxBuildingTextureLoads=LOW_POWER_TEXTURE_DEVICE?2:4;
 function pumpBuildingTextureQueue(){
   while(activeBuildingTextureLoads<maxBuildingTextureLoads&&buildingTextureQueue.length){
     const request=buildingTextureQueue.shift();activeBuildingTextureLoads++;
     buildingImageLoader.load(request.url,image=>{
+      const width=image?.naturalWidth||image?.width||0,height=image?.naturalHeight||image?.height||0;
+      if(width<1||height<1){request.texture.userData.loadError="Empty image response";activeBuildingTextureLoads--;pumpBuildingTextureQueue();return;}
       const texture=request.texture;
       texture.image=image;
       texture.colorSpace=request.normal?THREE.NoColorSpace:THREE.SRGBColorSpace;
@@ -277,7 +280,22 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
     // genuine diffuse map available if one duplicate request fails.
     if(!textures.roadGravel?.image&&textures.path?.image)textures.roadGravel=textures.path;
     if(!textures.path?.image&&textures.roadGravel?.image)textures.path=textures.roadGravel;
-    textures.rock=textures.roadStone||textures.roadGravel||null;
+    // A failed individual ground download must not silently turn a whole
+    // road/path class into an untextured colour surface. Reuse the genuine
+    // gravel diffuse map as a visible fallback and report the missing source.
+    const groundFallback=textures.roadGravel?.image?textures.roadGravel:textures.path;
+    const missingInfrastructureTextures=[];
+    for(const name of infrastructureTextureNames){
+      if(["asphaltNormal","asphaltRoughness"].includes(name))continue;
+      if(!textures[name]?.image){
+        missingInfrastructureTextures.push(name);
+        if(name!=="asphalt"&&groundFallback?.image)textures[name]=groundFallback;
+      }
+    }
+    if(missingInfrastructureTextures.length){
+      console.warn("EarthStream road/path texture fallback used for:",missingInfrastructureTextures.join(", "));
+    }
+    textures.rock=textures.roadStone||textures.roadGravel||textures.path||null;
     rebuildTerrainAtlases("first-native-ground-and-infrastructure");
 
     const remainingTerrain=terrainTiles.filter(([name])=>name!=="terrainMeadow")
