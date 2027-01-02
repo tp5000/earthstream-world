@@ -145,23 +145,6 @@ function averageElevation(globalX,globalY,tiles){
   return totalWeight?total/totalWeight:NaN;
 }
 export async function buildElevationGrid(origin,{radius=1600,segments=160,onProgress=()=>{}}={}){
-  const first=localToGeo(-radius,-radius,origin),last=localToGeo(radius,radius,origin);
-  const tileA=lonLatToTile(first.lon,first.lat,ZOOM),tileB=lonLatToTile(last.lon,last.lat,ZOOM);
-  let startX=tileA.x,endX=tileB.x;
-  // Keep tile X continuous when a chunk crosses the antimeridian.
-  if(endX-startX>ELEV_N/2)endX-=ELEV_N;
-  else if(startX-endX>ELEV_N/2)startX-=ELEV_N;
-  // One-tile padding lets the local elevation sampler average across tile edges.
-  const minX=Math.floor(Math.min(startX,endX))-1,maxX=Math.floor(Math.max(startX,endX))+1;
-  const minY=Math.max(0,Math.floor(Math.min(tileA.y,tileB.y))-1),maxY=Math.min(ELEV_N-1,Math.floor(Math.max(tileA.y,tileB.y))+1);
-  const jobs=[];for(let ty=minY;ty<=maxY;ty++)for(let tx=minX;tx<=maxX;tx++)jobs.push({x:tx,y:ty});
-  const tiles=new Map();let completed=0;
-  for(let i=0;i<jobs.length;i+=4){
-    const batch=jobs.slice(i,i+4);
-    const values=await Promise.all(batch.map(async t=>({key:(((t.x%ELEV_N)+ELEV_N)%ELEV_N)+","+t.y,data:await getTile(t.x,t.y)})));
-    for(const item of values)tiles.set(item.key,item.data);
-    completed+=batch.length;onProgress("Elevation tiles "+completed+"/"+jobs.length+" loaded…");
-  }
   const width=segments+1,heights=new Float32Array(width*width);
   let elevationSource="Mapzen Terrain Tiles · Terrarium";
   try{
@@ -169,6 +152,26 @@ export async function buildElevationGrid(origin,{radius=1600,segments=160,onProg
     elevationSource="Copernicus DEM GLO-30 · AWS COG";
   }catch(error){
     console.info("Copernicus DEM unavailable; using Mapzen Terrarium fallback:",error?.message||error);
+    const first=localToGeo(-radius,-radius,origin),last=localToGeo(radius,radius,origin);
+    const tileA=lonLatToTile(first.lon,first.lat,ZOOM),tileB=lonLatToTile(last.lon,last.lat,ZOOM);
+    let startX=tileA.x,endX=tileB.x;
+    if(endX-startX>ELEV_N/2)endX-=ELEV_N;
+    else if(startX-endX>ELEV_N/2)startX-=ELEV_N;
+    const minX=Math.floor(Math.min(startX,endX))-1,maxX=Math.floor(Math.max(startX,endX))+1;
+    const minY=Math.max(0,Math.floor(Math.min(tileA.y,tileB.y))-1);
+    const maxY=Math.min(ELEV_N-1,Math.floor(Math.max(tileA.y,tileB.y))+1);
+    const jobs=[];
+    for(let ty=minY;ty<=maxY;ty++)for(let tx=minX;tx<=maxX;tx++)jobs.push({x:tx,y:ty});
+    const tiles=new Map();
+    for(let i=0;i<jobs.length;i+=4){
+      const batch=jobs.slice(i,i+4);
+      const values=await Promise.all(batch.map(async t=>({
+        key:(((t.x%ELEV_N)+ELEV_N)%ELEV_N)+","+t.y,
+        data:await getTile(t.x,t.y)
+      })));
+      for(const item of values)tiles.set(item.key,item.data);
+      onProgress("Fallback elevation tiles "+Math.min(i+batch.length,jobs.length)+"/"+jobs.length+" loaded…");
+    }
     for(let row=0;row<width;row++){
       const z=radius-(row/segments)*radius*2;
       for(let col=0;col<width;col++){
@@ -176,8 +179,7 @@ export async function buildElevationGrid(origin,{radius=1600,segments=160,onProg
         let unwrappedTileX=t.x,rangeCentre=(minX+maxX)*.5;
         if(unwrappedTileX-rangeCentre>ELEV_N/2)unwrappedTileX-=ELEV_N;
         else if(rangeCentre-unwrappedTileX>ELEV_N/2)unwrappedTileX+=ELEV_N;
-        const globalPixelX=unwrappedTileX*TILE_SIZE,globalPixelY=t.y*TILE_SIZE;
-        const sampled=averageElevation(globalPixelX,globalPixelY,tiles);
+        const sampled=averageElevation(unwrappedTileX*TILE_SIZE,t.y*TILE_SIZE,tiles);
         if(!Number.isFinite(sampled))throw new Error("Elevation tile coverage gap.");
         heights[row*width+col]=sampled;
       }
