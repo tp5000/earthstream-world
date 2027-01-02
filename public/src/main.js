@@ -13,7 +13,7 @@ const $=id=>document.getElementById(id);
 window.__earthstreamMainStarted=true;
 window.__earthstreamWorldReady=false;
 function showEngineFailure(message){
-  const detail=String(message||"Unknown startup error").replace(/\\s+/g," ").slice(0,180);
+  const detail=String(message||"Unknown startup error").replace(/\s+/g," ").slice(0,180);
   const state=$("engineState"),pill=$("statusPill"),toastNode=$("toast");
   if(state)state.textContent="ENGINE ERROR";
   if(pill)pill.textContent="ERROR";
