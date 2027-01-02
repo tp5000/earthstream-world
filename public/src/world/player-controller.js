@@ -306,7 +306,7 @@ export class PlayerController{
     this.sitting=false;this.jumpOffset=0;this.jumpVelocity=0;this.runActive=false;this.player=createAvatar(this.characterType);this.player.position.copy(this.position);this.scene.add(this.player);
     this.clearNavigation();
     this.keys.clear();this.active=true;this.orbitControls.enabled=false;
-    const cameraDistance=11,horizontal=Math.cos(this.pitch)*cameraDistance;
+    const cameraDistance=15,horizontal=Math.cos(this.pitch)*cameraDistance;
     this.camera.position.set(this.position.x+Math.sin(this.yaw)*horizontal,this.position.y+Math.sin(this.pitch)*cameraDistance,this.position.z+Math.cos(this.yaw)*horizontal);
     this.camera.lookAt(this.position.x,this.position.y+1.2,this.position.z);
     this.onState(true,{footprints:this.footprints.length,spawn});
@@ -369,7 +369,7 @@ export class PlayerController{
     this.elapsed+=dt;
     this.player.position.set(this.position.x,this.position.y+this.jumpOffset,this.position.z);
     updateAvatarPose(this.player,{moving:this.lastMove>.08,running,sitting:this.sitting,jumping:this.jumpOffset>.08,attacking:performance.now()<this.attackUntil},this.elapsed);
-    const distance=8.6,focusY=this.position.y+this.jumpOffset,horizontal=Math.cos(this.pitch)*distance;
+    const distance=13.2,focusY=this.position.y+this.jumpOffset,horizontal=Math.cos(this.pitch)*distance;
     const desired=new THREE.Vector3(this.position.x+Math.sin(this.yaw)*horizontal,focusY+Math.sin(this.pitch)*distance,this.position.z+Math.cos(this.yaw)*horizontal);
     this.camera.position.lerp(desired,1-Math.exp(-dt*7));
     this.camera.lookAt(this.position.x,focusY+1.18,this.position.z);
