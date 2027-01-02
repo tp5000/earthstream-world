@@ -31,19 +31,16 @@ async function getMicrosoftBuildingsIndex() {
       if (!response.ok) throw new Error("Microsoft building index returned " + response.status);
       const csv = await response.text();
       const lines = csv.split(/\r?\n/).filter(Boolean);
-      if (lines.length < 2) throw new Error("Microsoft building index is empty.");
-      const headings = parseCsvRecord(lines[0]).map(value => value.trim().toLowerCase());
-      const locationIndex = headings.indexOf("location");
-      const quadKeyIndex = headings.indexOf("quadkey");
-      const urlIndex = headings.indexOf("url");
-      if (quadKeyIndex < 0 || urlIndex < 0) throw new Error("Microsoft building index schema changed.");
       const rows = [];
-      for (let i = 1; i < lines.length; i++) {
-        const values = parseCsvRecord(lines[i]);
-        const quadKey = String(values[quadKeyIndex] || "").trim();
-        const fileUrl = String(values[urlIndex] || "").trim();
-        if (quadKey && fileUrl.startsWith("https://bfppub.z5.web.core.windows.net/2026-11-12/")) {
-          rows.push({ quadKey, url: fileUrl, location: locationIndex >= 0 ? String(values[locationIndex] || "") : "" });
+      // Microsoft's published index is headerless: Location, QuadKey, Url, Size, Date.
+      for (const line of lines) {
+        const values = parseCsvRecord(line);
+        const quadKey = String(values[1] || "").trim();
+        const fileUrl = String(values[2] || "").trim();
+        if (/^[0-3]{9}$/.test(quadKey) &&
+            fileUrl.startsWith("https://bfppub.z5.web.core.windows.net/2026-11-12/") &&
+            fileUrl.endsWith(".csv.gz")) {
+          rows.push({ quadKey, url: fileUrl, location: String(values[0] || "") });
         }
       }
       microsoftBuildingsIndexCache = rows;
