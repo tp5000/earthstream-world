@@ -27,7 +27,7 @@ const FILES={
   terrainRainforest:phTerrainDiffuse("brown_mud_leaves_01"),
   terrainTemperateForest:phTerrainDiffuse("forrest_ground_01"),
   terrainBorealForest:phTerrainDiffuse("forrest_ground_03"),
-  terrainMeadow:phTerrainDiffuse("grass_ground"),
+  terrainMeadow:phTerrainDiffuse("leafy_grass"),
   terrainSavanna:phTerrainDiffuse("withered_grass"),
   terrainDesert:phTerrainDiffuse("sand_01"),
   terrainAlpine:phTerrainDiffuse("rock_ground"),
@@ -177,7 +177,11 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
           texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
           texture.generateMipmaps=true;texture.anisotropy=maxAnisotropy;
           texture.userData.earthstreamShared=true;texture.userData.earthstreamSource=name;
-          texture.needsUpdate=true;finish(texture);
+          texture.needsUpdate=true;
+          const width=texture.image?.naturalWidth||texture.image?.width||0;
+          const height=texture.image?.naturalHeight||texture.image?.height||0;
+          console.info("Poly Haven surface texture loaded:",name,width+"x"+height);
+          finish(texture);
         },undefined,error=>{
           console.warn("Surface texture unavailable:",name,error?.message||error);
           finish(null);
@@ -199,6 +203,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
       const context=canvas.getContext("2d",{alpha:false});
       if(!context)throw new Error("Could not create terrain texture atlas "+group);
       context.imageSmoothingEnabled=false;
+      let realTextureTiles=0;
       tiles.forEach(([name,fallback],index)=>{
         const x=(index%columns)*tileSize,y=Math.floor(index/columns)*tileSize;
         context.fillStyle=fallback;context.fillRect(x,y,tileSize,tileSize);
@@ -210,9 +215,14 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
           console.warn("Terrain atlas rejected a non-native Poly Haven texture size:",name,width+"x"+height);
           return;
         }
-        try{context.drawImage(source,x,y);}
+        try{context.drawImage(source,x,y);realTextureTiles++;}
         catch(error){console.warn("Terrain atlas fallback:",name,error?.message||error);}
       });
+      // Never label a solid-colour fallback canvas as a real texture atlas.
+      if(realTextureTiles===0){
+        console.error("No real Poly Haven image was available for terrain atlas:",group);
+        return null;
+      }
       const atlas=new THREE.CanvasTexture(canvas);
       atlas.colorSpace=THREE.SRGBColorSpace;
       atlas.wrapS=THREE.ClampToEdgeWrapping;atlas.wrapT=THREE.ClampToEdgeWrapping;
@@ -226,6 +236,13 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
       const previous=textures.terrainAtlases||[];
       const next=[];
       for(let group=0;group<4;group++)next.push(makeAtlas(terrainTiles.slice(group*4,group*4+4),group));
+      // All four 2K-per-tile atlases must contain actual downloaded images.
+      // Keep any previous working set instead of replacing it with blank colour swatches.
+      if(next.some(atlas=>!atlas)){
+        for(const atlas of next)atlas?.dispose();
+        console.error("Terrain textures are not ready; retaining the last valid materials.");
+        return;
+      }
       textures.terrainAtlases=next;
       try{onTerrainReady({stage,loaded:terrainTiles.filter(([name])=>!!textures[name]).length,total:terrainTiles.length});}
       catch(error){console.warn("Terrain texture refresh callback failed:",error?.message||error);}
