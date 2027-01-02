@@ -547,7 +547,7 @@ async function bootEarthstream(){
   // Load native-resolution textures in parallel, then rebuild visible chunks
   // so their final materials use the completed texture library.
   const textureTask=loadSurfaceTextures(renderer).then(()=>{
-    worldStreamer.refreshVisibleChunkMaterials();
+    worldStreamer.refreshVisibleTerrainMaterials();
     console.info("EarthStream native-resolution surface materials are ready.");
   }).catch(error=>{
     console.warn("Surface materials unavailable; keeping safe terrain materials:",error?.message||error);
