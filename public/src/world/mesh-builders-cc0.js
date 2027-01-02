@@ -590,27 +590,40 @@ function appendRoofPolygon(poly,heightAt,roofPos,roofIdx,roofCol,color){
 function buildingSurfaceHeight(grid,x,z){
   return sampleTerrainSurface(grid,x,z);
 }
+function accessRoadPenalty(segment){
+  const tags=segment.tags||{},type=String(segment.type||tags.highway||"").toLowerCase();
+  if(["no","private"].includes(String(tags.access||"").toLowerCase()))return Infinity;
+  if(["motorway","motorway_link","trunk","trunk_link"].includes(type))return Infinity;
+  if(["footway","path","bridleway","steps","cycleway","pedestrian"].includes(type))return 0;
+  if(["service","residential","living_street","unclassified","track"].includes(type))return .6;
+  if(type==="tertiary"||type==="tertiary_link")return 1.5;
+  if(type==="secondary"||type==="secondary_link")return 3.5;
+  if(type==="primary"||type==="primary_link")return 6;
+  return 2.5;
+}
 function nearestRoadApproach(point,segments){
-  let best=null,bestDistance=Infinity;
+  let best=null,bestScore=Infinity;
   for(const segment of segments){
+    const penalty=accessRoadPenalty(segment);if(!Number.isFinite(penalty))continue;
     const dx=segment.b.x-segment.a.x,dz=segment.b.z-segment.a.z;
     const lengthSq=dx*dx+dz*dz;if(lengthSq<.01)continue;
     const t=Math.max(0,Math.min(1,((point.x-segment.a.x)*dx+(point.z-segment.a.z)*dz)/lengthSq));
-    const x=segment.a.x+t*dx,z=segment.a.z+t*dz,distance=Math.hypot(point.x-x,point.z-z);
-    if(distance<bestDistance){bestDistance=distance;best={x,z,distance,width:segment.width};}
+    const x=segment.a.x+t*dx,z=segment.a.z+t*dz,distance=Math.hypot(point.x-x,point.z-z),score=distance+penalty;
+    if(score<bestScore){bestScore=score;best={x,z,distance,width:segment.width,type:segment.type,tags:segment.tags};}
   }
   return best;
 }
 function nearestRoadApproaches(point,segments,limit=6){
   const candidates=[];
   for(const segment of segments){
+    const penalty=accessRoadPenalty(segment);if(!Number.isFinite(penalty))continue;
     const dx=segment.b.x-segment.a.x,dz=segment.b.z-segment.a.z,lengthSq=dx*dx+dz*dz;
     if(lengthSq<.01)continue;
     const t=Math.max(0,Math.min(1,((point.x-segment.a.x)*dx+(point.z-segment.a.z)*dz)/lengthSq));
     const x=segment.a.x+t*dx,z=segment.a.z+t*dz,distance=Math.hypot(point.x-x,point.z-z);
-    candidates.push({x,z,distance,width:segment.width});
+    candidates.push({x,z,distance,width:segment.width,type:segment.type,tags:segment.tags,score:distance+penalty});
   }
-  candidates.sort((a,b)=>a.distance-b.distance);
+  candidates.sort((a,b)=>a.score-b.score);
   const result=[];
   for(const candidate of candidates){
     if(result.every(other=>Math.hypot(other.x-candidate.x,other.z-candidate.z)>2.5))result.push(candidate);
@@ -990,8 +1003,8 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
       const tags=road.tags||{};
       if((tags.tunnel&&tags.tunnel!=="no")||Number(tags.layer)<0||
          (tags.bridge&&tags.bridge!=="no")||Number(tags.layer)>0)continue;
-      const width=Number.parseFloat(tags.width)||({motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,living_street:3.5,service:3.2,track:2.8,footway:1.3,path:1.1,cycleway:1.6}[road.type]||3);
-      for(let i=0;i<road.points.length-1;i++)roadSegments.push({a:road.points[i],b:road.points[i+1],width});
+      const width=roadWidthMeters(tags,road.type);
+      for(let i=0;i<road.points.length-1;i++)roadSegments.push({a:road.points[i],b:road.points[i+1],width,type:road.type,tags});
     }
   }
   const obstacleFeatures=options.obstacleFeatures||buildableFeatures;
