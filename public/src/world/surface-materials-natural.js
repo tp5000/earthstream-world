@@ -150,6 +150,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
   if(surfaceLoadTask)return surfaceLoadTask;
   surfaceLoadTask=(async()=>{
     const loader=new THREE.TextureLoader();
+    loader.setCrossOrigin("anonymous");
     const lowPower=LOW_POWER_TEXTURE_DEVICE;
     const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,lowPower?2:8);
     const terrainTiles=[
@@ -162,6 +163,13 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
       ["terrainSteppe","#8b8069"],["terrainTundra","#77766f"],
       ["terrainScrub","#81765e"],["terrainScree","#77736b"]
     ];
+    const infrastructureTextureNames=new Set([
+      "asphalt","asphaltNormal","asphaltRoughness","path",
+      "roadGravel","roadDirt","roadSand","roadStone","roadConcrete",
+      "roadPaving","roadWood","roadMud","roadSnow"
+    ]);
+    const infrastructureTextureEntries=Object.entries(FILES)
+      .filter(([name])=>infrastructureTextureNames.has(name));
     const loadGroup=async(entries)=>{
       const results=[];let cursor=0;
       const loadOne=([name,url])=>new Promise(resolve=>{
@@ -175,6 +183,9 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
           finish(null);
         },lowPower?14000:18000);
         loader.load(url,texture=>{
+          const imageWidth=texture.image?.naturalWidth||texture.image?.width||0;
+          const imageHeight=texture.image?.naturalHeight||texture.image?.height||0;
+          if(imageWidth<1||imageHeight<1){finish(null);return;}
           texture.colorSpace=(name.endsWith("Normal")||name.endsWith("Roughness"))?THREE.NoColorSpace:THREE.SRGBColorSpace;
           texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
           texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
@@ -247,7 +258,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
         return;
       }
       textures.terrainAtlases=next;
-      try{onTerrainReady({stage,loaded:terrainTiles.filter(([name])=>!!textures[name]).length,total:terrainTiles.length,roadsReady:!!textures.asphalt?.image});}
+      try{onTerrainReady({stage,loaded:terrainTiles.filter(([name])=>!!textures[name]?.image).length,total:terrainTiles.length,roadsReady:!!textures.asphalt?.image,infrastructureReady:!!textures.path?.image&&!!textures.roadGravel?.image&&!!textures.asphalt?.image});}
       catch(error){console.warn("Terrain texture refresh callback failed:",error?.message||error);}
       for(const atlas of previous)atlas?.dispose();
     };
@@ -255,12 +266,19 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
     // One genuine Poly Haven ground image is enough to ensure terrain is
     // textured immediately. Mobile loads 1K; desktop retains native 2K.
     // Other biome images replace the temporary ground atlases progressively.
-    const [first,firstAsphalt]=await Promise.all([
+    // Load asphalt, paths and every mapped road surface alongside the first
+    // terrain image. Infrastructure must never wait for the full biome atlas.
+    const [first,infrastructureTextures]=await Promise.all([
       loadGroup([["terrainMeadow",FILES.terrainMeadow]]),
-      loadGroup([["asphalt",FILES.asphalt]])
+      loadGroup(infrastructureTextureEntries)
     ]);
-    Object.assign(textures,first,firstAsphalt);
-    rebuildTerrainAtlases("fallback-2k");
+    Object.assign(textures,first,infrastructureTextures);
+    // Several OSM path surfaces share the same real gravel source. Keep a
+    // genuine diffuse map available if one duplicate request fails.
+    if(!textures.roadGravel?.image&&textures.path?.image)textures.roadGravel=textures.path;
+    if(!textures.path?.image&&textures.roadGravel?.image)textures.path=textures.roadGravel;
+    textures.rock=textures.roadStone||textures.roadGravel||null;
+    rebuildTerrainAtlases("first-native-ground-and-infrastructure");
 
     const remainingTerrain=terrainTiles.filter(([name])=>name!=="terrainMeadow")
       .map(([name])=>[name,FILES[name]]);
@@ -274,10 +292,12 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
 
     // Non-terrain PBR assets are deliberately lower priority than the ground.
     const terrainNames=new Set(terrainTiles.map(([name])=>name));
-    const supportingEntries=Object.entries(FILES).filter(([name])=>!terrainNames.has(name)&&name!=="asphalt");
+    const supportingEntries=Object.entries(FILES).filter(([name])=>
+      !terrainNames.has(name)&&!infrastructureTextureNames.has(name)
+    );
     const supportingTextures=await loadGroup(supportingEntries);
     Object.assign(textures,supportingTextures);
-    textures.rock=textures.roadStone||textures.roadGravel||null;
+    textures.rock=textures.roadStone||textures.roadGravel||textures.path||null;
     return textures;
   })().catch(error=>{
     surfaceLoadTask=null;
