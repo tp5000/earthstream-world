@@ -99,7 +99,7 @@ function insideAnyBox(bounds,boxes){
 async function readMicrosoftGzip(url,boxes,existingBounds,seen,maxCount){
   const proxy=new URL("/api/microsoft-tile",location.origin);
   proxy.searchParams.set("url",url);
-  const response=await fetch(proxy,{headers:{"Accept":"application/gzip"},signal:AbortSignal.timeout(9000)});
+  const response=await fetch(proxy,{headers:{"Accept":"application/gzip"},signal:AbortSignal.timeout(25000)});
   if(!response.ok)throw new Error("Microsoft footprint tile returned "+response.status);
   const compressed=await response.arrayBuffer();
   if(!compressed.byteLength||compressed.byteLength>32*1024*1024)throw new Error("Microsoft footprint tile is outside the safe size limit.");
@@ -123,8 +123,8 @@ async function readMicrosoftGzip(url,boxes,existingBounds,seen,maxCount){
     }
     seen.add(key);
     const properties=feature.properties||{};
-    const height=Number(properties.height);
-    const confidence=Number(properties.confidence);
+    const height=properties.height===null||properties.height===undefined?NaN:Number(properties.height);
+    const confidence=properties.confidence===null||properties.confidence===undefined?NaN:Number(properties.confidence);
     const tags={
       building:"yes",
       source:"Microsoft Global ML Building Footprints"
