@@ -10,6 +10,23 @@ import {EarthWorldMesh} from "./world/earth-world-mesh.js?v=10";
 
 const SAMPLE={lat:29.5826,lon:80.2181,name:"Pithoragarh, Uttarakhand"};
 const $=id=>document.getElementById(id);
+window.__earthstreamMainStarted=true;
+window.__earthstreamWorldReady=false;
+function showEngineFailure(message){
+  const detail=String(message||"Unknown startup error").replace(/\\s+/g," ").slice(0,180);
+  const state=$("engineState"),pill=$("statusPill"),toastNode=$("toast");
+  if(state)state.textContent="ENGINE ERROR";
+  if(pill)pill.textContent="ERROR";
+  if(toastNode){toastNode.textContent="EarthStream startup failed: "+detail;toastNode.classList.add("show");}
+  console.error("EarthStream startup failure:",detail);
+}
+window.addEventListener("error",event=>{
+  if(event.target!==window)return;
+  showEngineFailure(event.message||event.error?.message||"A JavaScript runtime error stopped the game.");
+});
+window.addEventListener("unhandledrejection",event=>{
+  showEngineFailure(event.reason?.message||event.reason||"An unhandled asynchronous error stopped the game.");
+});
 let p2pSession;
 const remotePlayers=new Map();
 // Bootstrap peer discovery before WebGL/terrain initialization. Even a device
@@ -389,11 +406,13 @@ async function loadRegion(place,name){
     if(!entered)throw new Error("No safe on-foot spawn point could be found in this area.");
     const address=worldStreamer.worldAddress(0,0);
     $("coordinateReadout").title=EARTH_WORLD_ID+" · chunk "+address.chunkX+":"+address.chunkY;
+    window.__earthstreamWorldReady=true;
     progress(100,"World ready. Nearby sectors stream around your character.");
     setStatus("World online");
     $("searchForm").querySelector("button").disabled=false;$("locateButton").disabled=false;$("sampleButton").disabled=false;
     toast("You are now in the world. Move with the joystick and open the local map to navigate.");
   }catch(error){
+    window.__earthstreamWorldReady=false;
     console.error("World initialisation failed:",error);
     setStatus("Load failed");progress(0,error.message||"Could not load the selected world sector.");
     toast(error.message||"World sector could not be loaded.");
@@ -524,10 +543,18 @@ async function bootEarthstream(){
   $("menuToggle").setAttribute("aria-expanded","false");
   $("miniMapRange").textContent=mapRangeLabel(MINI_MAP_RANGE);
   setMapRange(activeMapRange);
-  progress(3,"Loading local surface material library…");
-  await loadSurfaceTextures(renderer);
+  // Surface assets must never block the first playable world sector.
+  // Load native-resolution textures in parallel, then rebuild visible chunks
+  // so their final materials use the completed texture library.
+  const textureTask=loadSurfaceTextures(renderer).then(()=>{
+    worldStreamer.refreshVisibleChunkMaterials();
+    console.info("EarthStream native-resolution surface materials are ready.");
+  }).catch(error=>{
+    console.warn("Surface materials unavailable; keeping safe terrain materials:",error?.message||error);
+  });
   progress(5,"Connecting to streamed Earth sectors…");
   await loadRegion(SAMPLE,SAMPLE.name);
+  textureTask.catch(()=>{});
 }
 bootEarthstream().catch(error=>{
   console.error(error);setStatus("Engine error");progress(0,error.message);toast("Could not initialise the selected region.");
