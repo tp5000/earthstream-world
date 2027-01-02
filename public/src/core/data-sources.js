@@ -61,11 +61,11 @@ function overlapRatio(a,b){
   return intersection/Math.min(areaA,areaB);
 }
 function sameBuildingFootprint(a,b){
-  if(overlapRatio(a,b)<.48)return false;
+  if(overlapRatio(a,b)<.78)return false;
   const latitude=(a.centreLat+b.centreLat)*.5*Math.PI/180;
   const dx=(a.centreLon-b.centreLon)*METERS_PER_DEGREE*Math.cos(latitude);
   const dy=(a.centreLat-b.centreLat)*METERS_PER_DEGREE;
-  const tolerance=Math.max(3.5,Math.min(12,Math.sqrt(Math.max(1,Math.min(a.area,b.area)))*.24));
+  const tolerance=Math.max(2.5,Math.min(7,Math.sqrt(Math.max(1,Math.min(a.area,b.area)))*.12));
   return Math.hypot(dx,dy)<=tolerance;
 }
 function microsoftPolygon(feature){
