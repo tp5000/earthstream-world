@@ -294,7 +294,7 @@ export class WorldStreamer{
   loadOSMRetry(chunk,priority=50){
     if(!chunk.data||chunk.osmLoaded||chunk.osmLoading)return;
     if(chunk.osmRetryAt&&chunk.osmRetryAt>Date.now())return;
-    const epoch=this.epoch,id=chunk.id,cacheKey="osm:earth-v11:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
+    const epoch=this.epoch,id=chunk.id,cacheKey="osm:earth-v12:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
     chunk.osmLoading=this.scheduler.schedule("osm-retry:"+epoch+":"+id,priority+7,async()=>{
       const cached=await readRegionCache(cacheKey);
       if(cached?.elements?.length)return cached;
