@@ -201,6 +201,8 @@ function roadSurfaceClass(tags={},type=""){
   const kind=String(type||tags.highway||"").toLowerCase();
   const surface=String(tags.surface||tags["surface:ground"]||"").toLowerCase().split(":")[0].trim();
   const tracktype=String(tags.tracktype||"").toLowerCase();
+  const sacScale=String(tags.sac_scale||"").toLowerCase();
+  if(["snow","ice","glacier"].includes(surface))return "snow";
   if(["asphalt","chipseal","tarmac","bitumen"].includes(surface))return "asphalt";
   if(["concrete","concrete_lanes","concrete_plates"].includes(surface))return "concrete";
   if(["wood","wood_planks","boardwalk"].includes(surface))return "wood";
@@ -215,7 +217,9 @@ function roadSurfaceClass(tags={},type=""){
   if(tracktype==="grade3")return "dirt";
   if(tracktype==="grade4"||tracktype==="grade5")return "mud";
   if(kind==="steps")return "stone";
+  if(["mountain_hiking","demanding_mountain_hiking","alpine_hiking","demanding_alpine_hiking"].includes(sacScale))return "stone";
   if(kind==="track")return "gravel";
+  if(kind==="footway"&&String(tags.footway||"").toLowerCase()==="sidewalk")return "concrete";
   if(["footway","path","bridleway"].includes(kind))return "gravel";
   if(kind==="pedestrian")return "concrete";
   return "asphalt";
@@ -223,10 +227,10 @@ function roadSurfaceClass(tags={},type=""){
 const ROAD_SURFACE_MAP={
   asphalt:null,concrete:"roadConcrete",paving:"roadPaving",wood:"roadWood",
   gravel:"roadGravel",dirt:"roadDirt",sand:"roadSand",
-  stone:"roadStone",mud:"roadMud"
+  stone:"roadStone",mud:"roadMud",snow:"roadSnow"
 };
 const ROAD_SURFACE_SCALE={
-  asphalt:1,concrete:.25,paving:.3,wood:.34,gravel:.34,dirt:.30,sand:.24,stone:.28,mud:.30
+  asphalt:1,concrete:.25,paving:.3,wood:.34,gravel:.34,dirt:.30,sand:.24,stone:.28,mud:.30,snow:.24
 };
 function roadWidthMeters(tags={},type=""){
   const raw=parseFloat(String(tags.width||tags.est_width||tags["est_width:carriageway"]||"").replace(/[^0-9.]/g,""));
