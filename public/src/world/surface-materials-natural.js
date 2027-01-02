@@ -37,7 +37,14 @@ const FILES={
   terrainSteppe:phTerrainDiffuse("dirt"),
   terrainTundra:phTerrainDiffuse("rocks_ground_02"),
   terrainScrub:phTerrainDiffuse("forest_ground_04"),
-  terrainScree:phTerrainDiffuse("rocks_ground_05")
+  terrainScree:phTerrainDiffuse("rocks_ground_05"),
+  // Road and path surfaces follow OpenStreetMap surface/tracktype tags.
+  roadGravel:phTerrainDiffuse("gravel_ground_01"),
+  roadDirt:phTerrainDiffuse("dirt"),
+  roadSand:phTerrainDiffuse("sand_01"),
+  roadStone:phTerrainDiffuse("concrete_rock_path"),
+  roadConcrete:phTerrainDiffuse("concrete_pavement_02"),
+  roadMud:phTerrainDiffuse("damp_sand")
 };
 let textures={};
 
