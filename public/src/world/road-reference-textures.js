@@ -32,7 +32,7 @@ export function roadReferenceTexture(lanes=1,marked=true,baseTexture=null){
    if(image){
      // Two native-resolution asphalt tiles form a continuous 1:2 road texture.
      ctx.drawImage(image,0,0,resolution,resolution);
-     ctx.drawImage(image,0,resolution,resolution,resolution,resolution);
+     ctx.drawImage(image,0,resolution,resolution,resolution);
    }else{
      ctx.fillStyle="#777b7d";ctx.fillRect(0,0,canvas.width,canvas.height);
    }
