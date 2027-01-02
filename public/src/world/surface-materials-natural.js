@@ -176,7 +176,7 @@ export async function loadSurfaceTextures(renderer){
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
     const context=canvas.getContext("2d",{alpha:false});
     if(!context){console.warn("Could not create "+label+" atlas");return null;}
-    context.imageSmoothingEnabled=true;context.imageSmoothingQuality="high";
+    context.imageSmoothingEnabled=false;
     tiles.forEach(([name,fallback],index)=>{
       const x=(index%columns)*tileSize,y=Math.floor(index/columns)*tileSize;
       context.fillStyle=fallback;context.fillRect(x,y,tileSize,tileSize);
@@ -292,7 +292,7 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
     shader.uniforms.uEarthTerrainAtlas1={value:atlases[1]};
     shader.uniforms.uEarthTerrainAtlas2={value:atlases[2]};
     shader.uniforms.uEarthTerrainAtlas3={value:atlases[3]};
-    shader.uniforms.uEarthLandcoverMask={value:landcoverTexture||atlas};
+    shader.uniforms.uEarthLandcoverMask={value:landcoverTexture||atlases[0]};
     shader.uniforms.uEarthHasLandcover={value:landcoverTexture?1:0};
     shader.uniforms.uEarthTerrainRepeat={value:repeat};
     shader.uniforms.uEarthTerrainStrength={value:strength};
