@@ -411,7 +411,14 @@ export function buildRoads(features,grid,options={}){
         const y=isBridge?baseY-half*.018*lateral:surfaceHeight(x,z)-grid.base+.045;
         roadBatch.positions.push(x,y,z);
         pushColour(roadBatch.colours,color);
-        roadBatch.uvs.push((lateral+1)*.5,longitudinal);
+        if(roadBatch.surfaceClass==="asphalt"){
+          roadBatch.uvs.push((lateral+1)*.5,longitudinal);
+        }else{
+          // Non-asphalt materials use world-space XZ UVs at the same scale
+          // as the former projection shader, preserving real surface detail.
+          const surfaceScale=ROAD_SURFACE_SCALE[roadBatch.surfaceClass]||.3;
+          roadBatch.uvs.push(x*surfaceScale,z*surfaceScale);
+        }
       }
       if(i>0){
         const previous=start+(i-1)*crossSection.length,current=start+i*crossSection.length;
@@ -459,11 +466,12 @@ export function buildRoads(features,grid,options={}){
     const base=batch.positions.length/3;
     batch.positions.push(junction.x,sampleTerrainSurface(grid,junction.x,junction.z)-grid.base+.065,junction.z);
     pushColour(batch.colours,[1,1,1]);
-    batch.uvs.push(junction.x/18,junction.z/18);
+    const junctionUvScale=surfaceClass==="asphalt"?1/18:(ROAD_SURFACE_SCALE[surfaceClass]||.3);
+    batch.uvs.push(junction.x*junctionUvScale,junction.z*junctionUvScale);
     for(const point of outline){
       batch.positions.push(point.x,sampleTerrainSurface(grid,point.x,point.z)-grid.base+.065,point.z);
       pushColour(batch.colours,[1,1,1]);
-      batch.uvs.push(point.x/18,point.z/18);
+      batch.uvs.push(point.x*junctionUvScale,point.z*junctionUvScale);
     }
     for(let i=0;i<outline.length;i++){
       const current=base+1+i,next=base+1+((i+1)%outline.length);
