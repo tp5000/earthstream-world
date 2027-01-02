@@ -649,6 +649,20 @@ export class WorldStreamer{
     chunk.placements={};chunk.collisionFootprints=[];chunk.rendered=false;chunk.renderStage=0;chunk.renderComplete=false;chunk.roadBatchHolder=null;chunk.roadBatchCursor=0;chunk.buildingBatchHolder=null;chunk.buildingBatchCursor=0;chunk.buildableBuildings=null;chunk.buildingCollisionFootprints=null;chunk.buildingStats=null;chunk.detailCell=null;chunk.detailPending=false;chunk.detailToken=(chunk.detailToken||0)+1;
     this.collisionSyncPending=true;
   }
+  refreshVisibleChunkMaterials(){
+    const focus=this.lastStreamPosition||{x:0,z:0};
+    let refreshed=0;
+    for(const chunk of this.chunks.values()){
+      if(!chunk.data)continue;
+      const distance=this.distanceToChunk(chunk,focus.x,focus.z);
+      if(distance>WORLD_RENDER_DISTANCE+450)continue;
+      this.unrenderChunk(chunk);
+      this.queueChunkRender(chunk);
+      refreshed++;
+    }
+    if(refreshed)this.flushCollisionSync(true);
+    return refreshed;
+  }
   clearChunks(){
     this.renderQueue.length=0;
     for(const chunk of this.chunks.values())this.unrenderChunk(chunk);
