@@ -553,8 +553,9 @@ async function bootEarthstream(){
       const refreshed=worldStreamer.refreshVisibleTerrainMaterials();
       console.info("EarthStream terrain surface update:",info.stage,info.loaded+"/"+info.total,"2K biome maps; sectors refreshed:",refreshed);
     }).then(()=>{
-      worldStreamer.refreshVisibleTerrainMaterials();
-      console.info("EarthStream native-resolution surface materials are ready.");
+      const terrainCount=worldStreamer.refreshVisibleTerrainMaterials();
+      const infrastructureCount=worldStreamer.refreshVisibleInfrastructureMaterials();
+      console.info("EarthStream native-resolution materials are ready. Terrain sectors:",terrainCount,"Infrastructure sectors:",infrastructureCount);
     }).catch(error=>{
       console.warn("Surface materials unavailable; keeping natural fallback terrain:",error?.message||error);
     });
