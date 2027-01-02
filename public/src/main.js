@@ -549,11 +549,14 @@ async function bootEarthstream(){
   progress(5,"Connecting to streamed Earth sectors…");
   await loadRegion(SAMPLE,SAMPLE.name);
   const beginSurfaceTextures=()=>{
+    let infrastructureRefreshed=false;
     loadSurfaceTextures(renderer,info=>{
       const refreshed=worldStreamer.refreshVisibleTerrainMaterials();
-      if(info.roadsReady){
+      if(info.infrastructureReady&&!infrastructureRefreshed){
+        infrastructureRefreshed=true;
         const roadTextures=worldStreamer.refreshRoadSurfaceTextures();
-        console.info("EarthStream Poly Haven asphalt ready; cached road textures refreshed:",roadTextures);
+        const infrastructure=worldStreamer.refreshVisibleInfrastructureMaterials();
+        console.info("EarthStream native road/path diffuse maps ready; asphalt canvases refreshed:",roadTextures,"infrastructure sectors queued:",infrastructure);
       }
       console.info("EarthStream terrain surface update:",info.stage,info.loaded+"/"+info.total,"native biome maps; sectors refreshed:",refreshed);
     }).then(()=>{
