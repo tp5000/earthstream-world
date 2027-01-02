@@ -224,3 +224,35 @@ body.player-mode .attribution{opacity:.26}
   .rp-actions .rp-circle{width:54px;height:54px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Compact touch layout for landscape phones. Width-only breakpoints miss
+   some Android browsers that report a 768px CSS viewport in landscape. */
+@media (pointer:coarse) and (max-height:520px){
+  .topbar{height:46px;padding:0 9px}
+  .brand-mark{width:28px;height:28px}
+  .brand strong{font-size:14px}
+  .brand small{font-size:6px}
+  .top-meta{gap:6px;font-size:8px}
+  .menu-toggle{width:34px;height:34px}
+  .minimap-card{top:51px;right:8px;width:112px;padding:5px 6px}
+  .minimap-frame{width:96px;height:96px}
+  .minimap-top{margin-bottom:3px}
+  .minimap-top .eyebrow,#miniMapRange{font-size:7px}
+  .minimap-bottom{display:none}
+  .map-expand-hint{margin-top:3px;font-size:5.5px}
+  .bottom-hud,.attribution{display:none}
+  .movement-controls{left:8px;bottom:8px;width:112px;height:150px}
+  .movement-pad{left:0;bottom:0;width:108px;height:108px}
+  .joystick-knob{width:46px;height:46px}
+  .rp-run{left:28px;top:0;width:48px;height:48px}
+  .rp-actions{right:8px;bottom:8px;grid-template-columns:repeat(2,52px);grid-template-rows:repeat(2,52px);gap:6px}
+  .rp-actions .rp-circle{width:52px;height:52px}
+  .rp-circle .rp-symbol{font-size:17px}
+  .rp-circle small{font-size:6px}
+  #toast{top:50px;right:8px;max-width:calc(100vw - 16px)}
+  .map-overlay{padding:1vh 1vw}
+  .map-window{width:98vw;height:97vh;padding:8px;gap:6px}
+  .map-header h2{font-size:18px}
+  .map-close{width:36px;height:36px}
+}
