@@ -34,6 +34,176 @@ export async function geocodePlace(query){
   const rows=await response.json();if(!rows.length)throw new Error("No matching place found.");
   return {lat:Number(rows[0].lat),lon:Number(rows[0].lon),name:rows[0].display_name};
 }
+
+const MICROSOFT_MAX_ADDITIONAL_BUILDINGS=LOW_POWER_MAP_PROFILE?180:360;
+const METERS_PER_DEGREE=111320;
+function buildingBounds(geometry){
+  if(!Array.isArray(geometry)||geometry.length<4)return null;
+  let west=Infinity,south=Infinity,east=-Infinity,north=-Infinity,lon=0,lat=0,count=0;
+  for(const point of geometry){
+    const x=Number(point.lon),y=Number(point.lat);
+    if(!Number.isFinite(x)||!Number.isFinite(y))return null;
+    west=Math.min(west,x);east=Math.max(east,x);south=Math.min(south,y);north=Math.max(north,y);
+    lon+=x;lat+=y;count++;
+  }
+  if(!count)return null;
+  const centreLon=lon/count,centreLat=lat/count;
+  const width=(east-west)*METERS_PER_DEGREE*Math.cos(centreLat*Math.PI/180);
+  const height=(north-south)*METERS_PER_DEGREE;
+  return {west,south,east,north,centreLon,centreLat,area:Math.max(0,width*height)};
+}
+function overlapRatio(a,b){
+  const width=Math.max(0,Math.min(a.east,b.east)-Math.max(a.west,b.west));
+  const height=Math.max(0,Math.min(a.north,b.north)-Math.max(a.south,b.south));
+  const intersection=width*height;
+  const areaA=Math.max(1e-12,(a.east-a.west)*(a.north-a.south));
+  const areaB=Math.max(1e-12,(b.east-b.west)*(b.north-b.south));
+  return intersection/Math.min(areaA,areaB);
+}
+function sameBuildingFootprint(a,b){
+  if(overlapRatio(a,b)<.48)return false;
+  const latitude=(a.centreLat+b.centreLat)*.5*Math.PI/180;
+  const dx=(a.centreLon-b.centreLon)*METERS_PER_DEGREE*Math.cos(latitude);
+  const dy=(a.centreLat-b.centreLat)*METERS_PER_DEGREE;
+  const tolerance=Math.max(3.5,Math.min(12,Math.sqrt(Math.max(1,Math.min(a.area,b.area)))*.24));
+  return Math.hypot(dx,dy)<=tolerance;
+}
+function microsoftPolygon(feature){
+  const geometry=feature?.geometry;
+  if(!geometry||!Array.isArray(geometry.coordinates))return null;
+  let polygons=[];
+  if(geometry.type==="Polygon")polygons=[geometry.coordinates];
+  else if(geometry.type==="MultiPolygon")polygons=geometry.coordinates;
+  else return null;
+  const rings=polygons.map(polygon=>polygon?.[0]).filter(ring=>Array.isArray(ring)&&ring.length>=4);
+  if(!rings.length)return null;
+  rings.sort((a,b)=>{
+    const bounds=ring=>{const xs=ring.map(p=>Number(p[0])),ys=ring.map(p=>Number(p[1]));return (Math.max(...xs)-Math.min(...xs))*(Math.max(...ys)-Math.min(...ys));};
+    return bounds(b)-bounds(a);
+  });
+  const ring=rings[0],points=[];
+  for(const coordinate of ring){
+    const lon=Number(coordinate?.[0]),lat=Number(coordinate?.[1]);
+    if(!Number.isFinite(lon)||!Number.isFinite(lat))return null;
+    points.push({lon,lat});
+  }
+  if(points.length<4)return null;
+  const first=points[0],last=points[points.length-1];
+  if(Math.hypot(first.lon-last.lon,first.lat-last.lat)>1e-8)points.push({...first});
+  return points;
+}
+function insideAnyBox(bounds,boxes){
+  return boxes.some(([south,west,north,east])=>
+    bounds.east>=west&&bounds.west<=east&&bounds.north>=south&&bounds.south<=north);
+}
+async function readMicrosoftGzip(url,boxes,existingBounds,seen,maxCount){
+  const proxy=new URL("/api/microsoft-tile",location.origin);
+  proxy.searchParams.set("url",url);
+  const response=await fetch(proxy,{headers:{"Accept":"application/gzip"},signal:AbortSignal.timeout(9000)});
+  if(!response.ok)throw new Error("Microsoft footprint tile returned "+response.status);
+  const compressed=await response.arrayBuffer();
+  if(!compressed.byteLength||compressed.byteLength>32*1024*1024)throw new Error("Microsoft footprint tile is outside the safe size limit.");
+  if(typeof DecompressionStream!=="function")throw new Error("Gzip decompression is unavailable in this browser.");
+  const stream=new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip")).pipeThrough(new TextDecoderStream());
+  const reader=stream.getReader(),elements=[];
+  let pending="",lineNumber=0;
+  const acceptLine=line=>{
+    lineNumber++;
+    if(!line.trim()||elements.length>=maxCount)return;
+    let feature;
+    try{feature=JSON.parse(line);}catch{return;}
+    const points=microsoftPolygon(feature);if(!points)return;
+    const bounds=buildingBounds(points);if(!bounds||!insideAnyBox(bounds,boxes))return;
+    for(const existing of existingBounds)if(sameBuildingFootprint(bounds,existing))return;
+    const key=[bounds.centreLon.toFixed(5),bounds.centreLat.toFixed(5),
+      Math.round(bounds.area/4)].join(":");
+    if(seen.has(key))return;
+    for(const accepted of elements){
+      if(sameBuildingFootprint(bounds,accepted._bounds))return;
+    }
+    seen.add(key);
+    const properties=feature.properties||{};
+    const height=Number(properties.height);
+    const confidence=Number(properties.confidence);
+    const tags={
+      building:"yes",
+      source:"Microsoft Global ML Building Footprints"
+    };
+    if(Number.isFinite(height)&&height>0&&height<500)tags.height=String(height);
+    if(Number.isFinite(confidence)&&confidence>=0)tags["microsoft:confidence"]=String(confidence);
+    elements.push({
+      type:"way",
+      id:"microsoft:"+key,
+      tags,
+      geometry:points,
+      nodeIds:[],
+      _bounds:bounds
+    });
+  };
+  try{
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      pending+=value;
+      let newline;
+      while((newline=pending.indexOf("\n"))>=0){
+        const line=pending.slice(0,newline).replace(/\r$/,"");
+        pending=pending.slice(newline+1);
+        acceptLine(line);
+        if(elements.length>=maxCount){await reader.cancel();break;}
+      }
+      if(elements.length>=maxCount)break;
+    }
+    if(elements.length<maxCount&&pending.trim())acceptLine(pending);
+  }finally{reader.releaseLock();}
+  return elements;
+}
+async function loadMicrosoftBuildings(boxes,osmElements,onProgress=()=>{}){
+  try{
+    if(!boxes?.length)return {elements:[],files:0};
+    onProgress("Checking supplemental Microsoft building footprints…");
+    const filesByUrl=new Map();
+    for(const box of boxes){
+      const west=box[1],south=box[0],east=box[3],north=box[2];
+      const endpoint=new URL("/api/microsoft-index",location.origin);
+      endpoint.searchParams.set("bbox",[west,south,east,north].join(","));
+      const response=await fetch(endpoint,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(7000)});
+      if(!response.ok)throw new Error("Microsoft footprint index returned "+response.status);
+      const index=await response.json();
+      for(const file of index.files||[])if(file.url)filesByUrl.set(file.url,file);
+    }
+    const files=[...filesByUrl.values()].slice(0,8);
+    if(!files.length)return {elements:[],files:0};
+    const existingBounds=[];
+    for(const element of osmElements||[]){
+      if(element.type==="way"&&element.tags?.building){
+        const bounds=buildingBounds(element.geometry||[]);
+        if(bounds)existingBounds.push(bounds);
+      }
+    }
+    const seen=new Set(),supplemental=[];
+    for(let start=0;start<files.length&&supplemental.length<MICROSOFT_MAX_ADDITIONAL_BUILDINGS;start+=2){
+      const batch=files.slice(start,start+2);
+      const remaining=Math.max(1,Math.ceil((MICROSOFT_MAX_ADDITIONAL_BUILDINGS-supplemental.length)/batch.length));
+      const results=await Promise.all(batch.map(async file=>{
+        try{return await readMicrosoftGzip(file.url,boxes,existingBounds,seen,remaining);}
+        catch(error){console.info("Microsoft footprint tile skipped:",file.quadKey,error?.message||error);return [];}
+      }));
+      for(const result of results){
+        for(const feature of result){
+          delete feature._bounds;
+          supplemental.push(feature);
+          if(supplemental.length>=MICROSOFT_MAX_ADDITIONAL_BUILDINGS)break;
+        }
+      }
+    }
+    return {elements:supplemental,files:files.length};
+  }catch(error){
+    console.info("Microsoft building supplement unavailable; retaining OSM data:",error?.message||error);
+    return {elements:[],files:0};
+  }
+}
+
 export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
   const b=localBounds(origin,radius),east=b.east<b.west?b.east+360:b.east;
   const boxes=east<=180?[[b.south,b.west,b.north,east]]:[[b.south,b.west,b.north,180],[b.south,-180,b.north,east-360]].filter(box=>box[3]>box[1]);
@@ -47,7 +217,16 @@ export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
       const data=await loadOSMMapBox([box[1],box[0],box[3],box[2]]);
       for(const element of data.elements||[])unique.set(element.type+":"+element.id,element);
     }
-    if(unique.size)return {elements:[...unique.values()],source:"© OpenStreetMap contributors · Map API"};
+    if(unique.size){
+      const osmElements=[...unique.values()];
+      const microsoft=await loadMicrosoftBuildings(boxes,osmElements,onProgress);
+      return {
+        elements:[...osmElements,...microsoft.elements],
+        sources:["© OpenStreetMap contributors · Map API",...(microsoft.elements.length?["Microsoft Global ML Building Footprints"]:[])],
+        source:"© OpenStreetMap contributors · Map API"+(microsoft.elements.length?" + Microsoft Global ML Building Footprints":""),
+        stats:{osmElements:osmElements.length,microsoftBuildings:microsoft.elements.length,microsoftFiles:microsoft.files}
+      };
+    }
     lastError=new Error("The OpenStreetMap map API returned an empty sector.");
   }catch(error){
     lastError=error;
@@ -65,7 +244,16 @@ export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
         if(!response.ok)throw new Error("Map data service returned "+response.status);
         const data=await response.json(),unique=new Map();
         for(const element of data.elements||[])unique.set(element.type+":"+element.id,element);
-        if(unique.size)return {elements:[...unique.values()],source:"© OpenStreetMap contributors · Overpass"};
+        if(unique.size){
+          const osmElements=[...unique.values()];
+          const microsoft=await loadMicrosoftBuildings(boxes,osmElements,onProgress);
+          return {
+            elements:[...osmElements,...microsoft.elements],
+            sources:["© OpenStreetMap contributors · Overpass",...(microsoft.elements.length?["Microsoft Global ML Building Footprints"]:[])],
+            source:"© OpenStreetMap contributors · Overpass"+(microsoft.elements.length?" + Microsoft Global ML Building Footprints":""),
+            stats:{osmElements:osmElements.length,microsoftBuildings:microsoft.elements.length,microsoftFiles:microsoft.files}
+          };
+        }
         lastError=new Error("Overpass returned an empty sector.");
         failedEndpoints++;
       }catch(error){lastError=error;failedEndpoints++;}
