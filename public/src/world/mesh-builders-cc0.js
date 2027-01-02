@@ -184,15 +184,32 @@ function roundRoadCorners(points,width,junctionPoints=[]){
   result.push(points[points.length-1]);
   return result;
 }
-function convexHullXZ(points){
-  const sorted=points.slice().sort((a,b)=>a.x-b.x||a.z-b.z),unique=[];
-  for(const p of sorted)if(!unique.length||Math.hypot(p.x-unique[unique.length-1].x,p.z-unique[unique.length-1].z)>.08)unique.push(p);
-  if(unique.length<3)return unique;
-  const cross=(o,a,b)=>(a.x-o.x)*(b.z-o.z)-(a.z-o.z)*(b.x-o.x);
-  const lower=[],upper=[];
-  for(const p of unique){while(lower.length>=2&&cross(lower[lower.length-2],lower[lower.length-1],p)<=.02)lower.pop();lower.push(p);}
-  for(let i=unique.length-1;i>=0;i--){const p=unique[i];while(upper.length>=2&&cross(upper[upper.length-2],upper[upper.length-1],p)<=.02)upper.pop();upper.push(p);}
-  lower.pop();upper.pop();return lower.concat(upper);
+function junctionRadialOutline(junction){
+  const arms=junction.arms||[];
+  // Three approaches form a T/Y; four form a cross/plus. Keep roundabouts
+  // and complex multi-arm nodes to their dedicated OSM geometry.
+  if(arms.length<3||arms.length>4)return [];
+  const maxHalf=Math.max(...arms.map(arm=>arm.halfWidth||0));
+  if(!Number.isFinite(maxHalf)||maxHalf<.35)return [];
+  const maxRadius=clampRoad(maxHalf*2.65,3.5,24),samples=128,outline=[];
+  for(let i=0;i<samples;i++){
+    const angle=i/samples*Math.PI*2,cosA=Math.cos(angle),sinA=Math.sin(angle);
+    let radius=0;
+    for(const arm of arms){
+      const forward=cosA*arm.x+sinA*arm.z;
+      if(forward<-.0001)continue;
+      const lateral=Math.abs(-sinA*arm.x+cosA*arm.z);
+      const reach=clampRoad(Math.max(arm.halfWidth*2.5,maxHalf*2.15),3.2,maxRadius);
+      const alongLimit=forward>.0001?reach/forward:Infinity;
+      const sideLimit=lateral>.0001?arm.halfWidth/lateral:Infinity;
+      radius=Math.max(radius,Math.min(alongLimit,sideLimit));
+    }
+    outline.push({
+      x:junction.x+Math.cos(angle)*clampRoad(radius,.28,maxRadius),
+      z:junction.z+Math.sin(angle)*clampRoad(radius,.28,maxRadius)
+    });
+  }
+  return outline;
 }
 function roadGradeLimit(type){
   return ({motorway:.075,trunk:.09,primary:.11,secondary:.13,tertiary:.15,residential:.17,unclassified:.17,service:.18,track:.23,footway:.25,path:.25,steps:.32,cycleway:.12})[type]||.16;
@@ -324,20 +341,22 @@ export function buildRoads(features,grid,options={}){
         if(nearestIndex<0||nearestDistance>.22)continue;
         const key=Math.round(node.x*20)+":"+Math.round(node.z*20);
         let junction=junctionSections.get(key);
-        if(!junction)junctionSections.set(key,junction={x:node.x,z:node.z,points:[],roads:new Set(),surfaceClasses:new Map()});
+        if(!junction)junctionSections.set(key,junction={x:node.x,z:node.z,arms:[],roads:new Set(),surfaceClasses:new Map()});
         junction.roads.add(roadKey);
         junction.surfaceClasses.set(surfaceClass,(junction.surfaceClasses.get(surfaceClass)||0)+Math.max(1,width));
-        const addArm=(a,b)=>{
-          const dx=b.x-a.x,dz=b.z-a.z,length=Math.hypot(dx,dz);
+        const addArm=other=>{
+          const dx=other.x-node.x,dz=other.z-node.z,length=Math.hypot(dx,dz);
           if(length<.1)return;
-          const nx=-dz/length,nz=dx/length;
-          junction.points.push(
-            {x:node.x+nx*half,z:node.z+nz*half},
-            {x:node.x-nx*half,z:node.z-nz*half}
-          );
+          const armX=dx/length,armZ=dz/length;
+          const existing=junction.arms.find(arm=>arm.x*armX+arm.z*armZ>.985);
+          if(existing){
+            if(half>existing.halfWidth)existing.halfWidth=half;
+            return;
+          }
+          junction.arms.push({x:armX,z:armZ,halfWidth:half,surfaceClass,roadKey});
         };
-        if(nearestIndex>0)addArm(points[nearestIndex-1],node);
-        if(nearestIndex<points.length-1)addArm(node,points[nearestIndex+1]);
+        if(nearestIndex>0)addArm(points[nearestIndex-1]);
+        if(nearestIndex<points.length-1)addArm(points[nearestIndex+1]);
       }
     }
   }
@@ -434,34 +453,35 @@ export function buildRoads(features,grid,options={}){
     else{shoulderVertices+=path.length*4;wallVertices+=path.length*4;}
   }
   const baseAsphalt=getSurfaceTexture("asphalt");
-  // Shared paved hubs fill the corners between adjoining road strips. They
-  // are built only for shared OSM nodes and use unmarked asphalt at the centre.
+  // Build actual T/plus-shaped junction pads from the connected OSM arms.
+  // The radial outline is the union footprint of short road-width corridors:
+  // it follows each approach and fills the corners without circular blobs.
   const intersectionBatches=new Map();
   let intersectionCount=0;
   for(const junction of junctionSections.values()){
     if(junction.roads.size<2)continue;
+    const outline=junctionRadialOutline(junction);
+    if(outline.length<3)continue;
     const choices=[...junction.surfaceClasses.entries()].sort((a,b)=>b[1]-a[1]);
     const surfaceClass=choices[0]?.[0]||"asphalt";
-    const hull=convexHullXZ(junction.points);
-    if(hull.length<3)continue;
-    let area=0;
-    for(let i=0;i<hull.length;i++){const a=hull[i],b=hull[(i+1)%hull.length];area+=a.x*b.z-b.x*a.z;}
-    if(Math.abs(area)<.22)continue;
-    const contour=hull.map(point=>new THREE.Vector2(point.x,-point.z));
-    let triangles=[];try{triangles=THREE.ShapeUtils.triangulateShape(contour,[]);}catch{}
-    if(!triangles.length)continue;
     let batch=intersectionBatches.get(surfaceClass);
     if(!batch){
       batch={positions:[],indices:[],colours:[],uvs:[]};
       intersectionBatches.set(surfaceClass,batch);
     }
     const base=batch.positions.length/3;
-    for(const point of hull){
+    batch.positions.push(junction.x,sampleTerrainSurface(grid,junction.x,junction.z)-grid.base+.355,junction.z);
+    pushColour(batch.colours,[1,1,1]);
+    batch.uvs.push(junction.x/18,junction.z/18);
+    for(const point of outline){
       batch.positions.push(point.x,sampleTerrainSurface(grid,point.x,point.z)-grid.base+.355,point.z);
       pushColour(batch.colours,[1,1,1]);
       batch.uvs.push(point.x/18,point.z/18);
     }
-    for(const triangle of triangles)batch.indices.push(base+triangle[0],base+triangle[1],base+triangle[2]);
+    for(let i=0;i<outline.length;i++){
+      const current=base+1+i,next=base+1+((i+1)%outline.length);
+      batch.indices.push(base,current,next);
+    }
     intersectionCount++;
   }
   for(const [surfaceClass,batch] of intersectionBatches){
