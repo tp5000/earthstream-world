@@ -120,6 +120,51 @@ async function microsoftBuildingsIndex(request) {
     return json({ error: "Microsoft building index is temporarily unavailable." }, 502);
   }
 }
+
+async function copernicusDemTile(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ error: "Method not allowed." }, 405);
+  }
+  const tile = new URL(request.url).searchParams.get("tile") || "";
+  if (!/^[NS]\d{2}_00_[EW]\d{3}_00$/.test(tile)) {
+    return json({ error: "A valid Copernicus GLO-30 tile key is required." }, 400);
+  }
+  const folder = "Copernicus_DSM_COG_10_" + tile + "_DEM";
+  const target = "https://copernicus-dem-30m.s3.eu-central-1.amazonaws.com/" +
+    folder + "/" + folder + ".tif";
+  const headers = new Headers();
+  const range = request.headers.get("Range");
+  if (range) headers.set("Range", range);
+  try {
+    const upstream = await fetch(target, {
+      method: request.method,
+      headers,
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!upstream.ok && upstream.status !== 206) {
+      return json({ error: "Copernicus DEM tile returned " + upstream.status, tile }, upstream.status === 404 ? 404 : 502);
+    }
+    const responseHeaders = new Headers({
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag, Last-Modified",
+      "Cache-Control": "public, max-age=2592000",
+      "X-Content-Type-Options": "nosniff"
+    });
+    for (const name of ["Accept-Ranges", "Content-Range", "Content-Length", "ETag", "Last-Modified", "Content-Type"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    return new Response(request.method === "HEAD" ? null : upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders
+    });
+  } catch (error) {
+    console.warn("Copernicus DEM tile unavailable:", tile, error?.message || error);
+    return json({ error: "Copernicus DEM tile is temporarily unavailable.", tile }, 502);
+  }
+}
+
 async function microsoftBuildingsTile(request) {
   const raw = new URL(request.url).searchParams.get("url");
   let target;
@@ -401,6 +446,9 @@ export default {
     const url=new URL(request.url);
     if(url.pathname==="/__debug") {
       return json({ok:true,service:"EarthStream World",hosting:"Cloudflare Workers Static Assets",source:"GitHub main",hatchableProxy:false,staticAssets:true});
+    }
+    if(url.pathname==="/api/copernicus-dem") {
+      return copernicusDemTile(request);
     }
     if(url.pathname==="/api/microsoft-index") {
       if(request.method!=="GET") return json({error:"Method not allowed."},405);
