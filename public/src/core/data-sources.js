@@ -260,6 +260,17 @@ export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
     }
     if(failedEndpoints===OVERPASS.length)overpassUnavailableUntil=Date.now()+120000;
   }
+  // Microsoft can still provide footprints in areas where OSM and its
+  // Overpass backup return no mapped elements.
+  const microsoftOnly=await loadMicrosoftBuildings(boxes,[],onProgress);
+  if(microsoftOnly.elements.length){
+    return {
+      elements:microsoftOnly.elements,
+      sources:["Microsoft Global ML Building Footprints"],
+      source:"Microsoft Global ML Building Footprints",
+      stats:{osmElements:0,microsoftBuildings:microsoftOnly.elements.length,microsoftFiles:microsoftOnly.files}
+    };
+  }
   throw new Error("OpenStreetMap data could not be loaded: "+(lastError?.message||"unknown error"));
 }
 const WORLDCOVER_ZOOM=13;
