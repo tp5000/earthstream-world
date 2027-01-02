@@ -1,5 +1,4 @@
 import {localBounds,lonLatToTile} from "./geo.js?v=2";
-import {loadOvertureBuildings} from "./overture-data.js?v=1";
 const NOMINATIM="https://nominatim.openstreetmap.org/search";
 const OVERPASS=["https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter"];
 let overpassUnavailableUntil=0;
@@ -222,13 +221,11 @@ export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
     if(unique.size){
       const osmElements=[...unique.values()];
       const microsoft=await loadMicrosoftBuildings(boxes,osmElements,onProgress);
-      const baseElements=[...osmElements,...microsoft.elements];
-      const overture=await loadOvertureBuildings(b,baseElements,onProgress);
       return {
-        elements:[...baseElements,...overture],
-        sources:["© OpenStreetMap contributors · Map API",...(microsoft.elements.length?["Microsoft Global ML Building Footprints"]:[]),...(overture.length?["Overture Maps buildings"]:[])],
-        source:"© OpenStreetMap contributors · Map API"+(microsoft.elements.length?" + Microsoft Global ML Building Footprints":"")+(overture.length?" + Overture Maps buildings":""),
-        stats:{osmElements:osmElements.length,microsoftBuildings:microsoft.elements.length,microsoftFiles:microsoft.files,overtureBuildings:overture.length}
+        elements:[...osmElements,...microsoft.elements],
+        sources:["© OpenStreetMap contributors · Map API",...(microsoft.elements.length?["Microsoft Global ML Building Footprints"]:[])],
+        source:"© OpenStreetMap contributors · Map API"+(microsoft.elements.length?" + Microsoft Global ML Building Footprints":""),
+        stats:{osmElements:osmElements.length,microsoftBuildings:microsoft.elements.length,microsoftFiles:microsoft.files}
       };
     }
     lastError=new Error("The OpenStreetMap map API returned an empty sector.");
@@ -251,13 +248,11 @@ export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
         if(unique.size){
           const osmElements=[...unique.values()];
           const microsoft=await loadMicrosoftBuildings(boxes,osmElements,onProgress);
-          const baseElements=[...osmElements,...microsoft.elements];
-          const overture=await loadOvertureBuildings(b,baseElements,onProgress);
           return {
-            elements:[...baseElements,...overture],
-            sources:["© OpenStreetMap contributors · Overpass",...(microsoft.elements.length?["Microsoft Global ML Building Footprints"]:[]),...(overture.length?["Overture Maps buildings"]:[])],
-            source:"© OpenStreetMap contributors · Overpass"+(microsoft.elements.length?" + Microsoft Global ML Building Footprints":"")+(overture.length?" + Overture Maps buildings":""),
-            stats:{osmElements:osmElements.length,microsoftBuildings:microsoft.elements.length,microsoftFiles:microsoft.files,overtureBuildings:overture.length}
+            elements:[...osmElements,...microsoft.elements],
+            sources:["© OpenStreetMap contributors · Overpass",...(microsoft.elements.length?["Microsoft Global ML Building Footprints"]:[])],
+            source:"© OpenStreetMap contributors · Overpass"+(microsoft.elements.length?" + Microsoft Global ML Building Footprints":""),
+            stats:{osmElements:osmElements.length,microsoftBuildings:microsoft.elements.length,microsoftFiles:microsoft.files}
           };
         }
         lastError=new Error("Overpass returned an empty sector.");
@@ -270,12 +265,11 @@ export async function loadOSMRegion(origin,radius,onProgress=()=>{}){
   // Overpass backup return no mapped elements.
   const microsoftOnly=await loadMicrosoftBuildings(boxes,[],onProgress);
   if(microsoftOnly.elements.length){
-    const overture=await loadOvertureBuildings(b,microsoftOnly.elements,onProgress);
     return {
-      elements:[...microsoftOnly.elements,...overture],
-      sources:["Microsoft Global ML Building Footprints",...(overture.length?["Overture Maps buildings"]:[])],
-      source:"Microsoft Global ML Building Footprints"+(overture.length?" + Overture Maps buildings":""),
-      stats:{osmElements:0,microsoftBuildings:microsoftOnly.elements.length,microsoftFiles:microsoftOnly.files,overtureBuildings:overture.length}
+      elements:microsoftOnly.elements,
+      sources:["Microsoft Global ML Building Footprints"],
+      source:"Microsoft Global ML Building Footprints",
+      stats:{osmElements:0,microsoftBuildings:microsoftOnly.elements.length,microsoftFiles:microsoftOnly.files}
     };
   }
   throw new Error("OpenStreetMap data could not be loaded: "+(lastError?.message||"unknown error"));
