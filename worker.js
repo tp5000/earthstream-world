@@ -1,3 +1,153 @@
+
+const MICROSOFT_BUILDINGS_RELEASE = "2026-11-12";
+const MICROSOFT_BUILDINGS_INDEX = "https://bfppub.blob.core.windows.net/%24web/" +
+  MICROSOFT_BUILDINGS_RELEASE + "/dataset-links.csv";
+let microsoftBuildingsIndexCache = null;
+let microsoftBuildingsIndexTask = null;
+
+function parseCsvRecord(line) {
+  const values = [];
+  let value = "", quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') { value += '"'; i++; }
+      else quoted = !quoted;
+    } else if (char === "," && !quoted) {
+      values.push(value); value = "";
+    } else value += char;
+  }
+  values.push(value);
+  return values;
+}
+async function getMicrosoftBuildingsIndex() {
+  if (microsoftBuildingsIndexCache) return microsoftBuildingsIndexCache;
+  if (!microsoftBuildingsIndexTask) {
+    microsoftBuildingsIndexTask = (async () => {
+      const response = await fetch(MICROSOFT_BUILDINGS_INDEX, {
+        headers: { "Accept": "text/csv" },
+        signal: AbortSignal.timeout(18000)
+      });
+      if (!response.ok) throw new Error("Microsoft building index returned " + response.status);
+      const csv = await response.text();
+      const lines = csv.split(/\r?\n/).filter(Boolean);
+      if (lines.length < 2) throw new Error("Microsoft building index is empty.");
+      const headings = parseCsvRecord(lines[0]).map(value => value.trim().toLowerCase());
+      const locationIndex = headings.indexOf("location");
+      const quadKeyIndex = headings.indexOf("quadkey");
+      const urlIndex = headings.indexOf("url");
+      if (quadKeyIndex < 0 || urlIndex < 0) throw new Error("Microsoft building index schema changed.");
+      const rows = [];
+      for (let i = 1; i < lines.length; i++) {
+        const values = parseCsvRecord(lines[i]);
+        const quadKey = String(values[quadKeyIndex] || "").trim();
+        const fileUrl = String(values[urlIndex] || "").trim();
+        if (quadKey && fileUrl.startsWith("https://bfppub.blob.core.windows.net/")) {
+          rows.push({ quadKey, url: fileUrl, location: locationIndex >= 0 ? String(values[locationIndex] || "") : "" });
+        }
+      }
+      microsoftBuildingsIndexCache = rows;
+      return rows;
+    })().finally(() => { microsoftBuildingsIndexTask = null; });
+  }
+  return microsoftBuildingsIndexTask;
+}
+function longitudeTile(lon, zoom) {
+  const count = 2 ** zoom;
+  return Math.max(0, Math.min(count - 1, Math.floor((lon + 180) / 360 * count)));
+}
+function latitudeTile(lat, zoom) {
+  const count = 2 ** zoom;
+  const bounded = Math.max(-85.05112878, Math.min(85.05112878, lat));
+  const radians = bounded * Math.PI / 180;
+  const y = (1 - Math.asinh(Math.tan(radians)) / Math.PI) * .5 * count;
+  return Math.max(0, Math.min(count - 1, Math.floor(y)));
+}
+function tileQuadKey(x, y, zoom) {
+  let key = "";
+  for (let level = zoom; level > 0; level--) {
+    let digit = 0;
+    const mask = 1 << (level - 1);
+    if (x & mask) digit++;
+    if (y & mask) digit += 2;
+    key += String(digit);
+  }
+  return key;
+}
+function microsoftQuadKeysForBounds(west, south, east, north) {
+  const zoom = 9, count = 2 ** zoom, keys = new Set();
+  let x0 = longitudeTile(west, zoom), x1 = longitudeTile(east, zoom);
+  const y0 = latitudeTile(north, zoom), y1 = latitudeTile(south, zoom);
+  if (x1 < x0) x1 += count;
+  for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+    keys.add(tileQuadKey(((x % count) + count) % count, y, zoom));
+  }
+  return keys;
+}
+async function microsoftBuildingsIndex(request) {
+  const raw = String(new URL(request.url).searchParams.get("bbox") || "");
+  const values = raw.split(",").map(Number);
+  if (values.length !== 4 || values.some(value => !Number.isFinite(value))) {
+    return json({ error: "A valid west,south,east,north bbox is required." }, 400);
+  }
+  const [west, south, east, north] = values;
+  if (west < -180 || east > 180 || south < -85 || north > 85 ||
+      east <= west || north <= south || east - west > .25 || north - south > .25) {
+    return json({ error: "The requested Microsoft building sector is outside supported bounds." }, 400);
+  }
+  try {
+    const keys = microsoftQuadKeysForBounds(west, south, east, north);
+    const rows = await getMicrosoftBuildingsIndex();
+    const selected = new Map();
+    for (const row of rows) {
+      if (!keys.has(row.quadKey)) continue;
+      selected.set(row.url, row);
+    }
+    const files = [...selected.values()].slice(0, 12);
+    return new Response(JSON.stringify({
+      release: MICROSOFT_BUILDINGS_RELEASE,
+      files,
+      source: "Microsoft Global ML Building Footprints",
+      license: "CDLA-Permissive-2.0",
+      attribution: "https://github.com/microsoft/GlobalMLBuildingFootprints"
+    }), { headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=21600",
+      "X-Content-Type-Options": "nosniff"
+    }});
+  } catch (error) {
+    console.warn("Microsoft building index unavailable:", error?.message || error);
+    return json({ error: "Microsoft building index is temporarily unavailable." }, 502);
+  }
+}
+async function microsoftBuildingsTile(request) {
+  const raw = new URL(request.url).searchParams.get("url");
+  let target;
+  try { target = new URL(raw || ""); } catch { return json({ error: "A valid Microsoft tile URL is required." }, 400); }
+  const validPath = target.pathname.includes("/2026-11-12/");
+  if (target.protocol !== "https:" || target.hostname !== "bfppub.blob.core.windows.net" || !validPath) {
+    return json({ error: "Only the pinned Microsoft 2026-11-12 public dataset is allowed." }, 403);
+  }
+  try {
+    const upstream = await fetch(target.toString(), {
+      headers: { "Accept": "application/octet-stream" },
+      signal: AbortSignal.timeout(22000)
+    });
+    if (!upstream.ok) return json({ error: "Microsoft building tile returned " + upstream.status }, 502);
+    const headers = new Headers({
+      "Content-Type": "application/gzip",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Content-Type-Options": "nosniff"
+    });
+    const length = Number(upstream.headers.get("Content-Length") || 0);
+    if (length) headers.set("Content-Length", String(length));
+    return new Response(upstream.body, { status: 200, headers });
+  } catch (error) {
+    console.warn("Microsoft building tile unavailable:", error?.message || error);
+    return json({ error: "Microsoft building tile is temporarily unavailable." }, 502);
+  }
+}
+
 const RELEVANT_NATURAL = new Set(["water","wood","scrub","heath","grassland"]);
 const RELEVANT_LANDUSE = new Set(["forest","shrubbery","grass","meadow","orchard","farmland","residential"]);
 const RELEVANT_LEISURE = new Set(["park","garden"]);
@@ -251,6 +401,14 @@ export default {
     const url=new URL(request.url);
     if(url.pathname==="/__debug") {
       return json({ok:true,service:"EarthStream World",hosting:"Cloudflare Workers Static Assets",source:"GitHub main",hatchableProxy:false,staticAssets:true});
+    }
+    if(url.pathname==="/api/microsoft-index") {
+      if(request.method!=="GET") return json({error:"Method not allowed."},405);
+      return microsoftBuildingsIndex(request);
+    }
+    if(url.pathname==="/api/microsoft-tile") {
+      if(request.method!=="GET") return json({error:"Method not allowed."},405);
+      return microsoftBuildingsTile(request);
     }
     if(url.pathname==="/api/osm-region") {
       if(request.method!=="GET") return json({error:"Method not allowed."},405);
