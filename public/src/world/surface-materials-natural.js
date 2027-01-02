@@ -207,6 +207,8 @@ export async function loadSurfaceTextures(renderer){
     ["terrainScrub","#81765e"],["terrainScree","#77736b"]
   ];
   textures.terrainAtlas=makeAtlas(terrainTiles,4,4,"terrain");
+  // Retaining-wall and foundation meshes share this single CC0 rocky material.
+  textures.rock=textures.roadStone||textures.roadGravel||null;
   // Discard temporary source textures after atlas packing to keep GPU memory bounded.
   for(const [name] of terrainTiles){textures[name]?.dispose();delete textures[name];}
   return textures;
