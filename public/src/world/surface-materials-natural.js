@@ -247,7 +247,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
         return;
       }
       textures.terrainAtlases=next;
-      try{onTerrainReady({stage,loaded:terrainTiles.filter(([name])=>!!textures[name]).length,total:terrainTiles.length});}
+      try{onTerrainReady({stage,loaded:terrainTiles.filter(([name])=>!!textures[name]).length,total:terrainTiles.length,roadsReady:!!textures.asphalt?.image});}
       catch(error){console.warn("Terrain texture refresh callback failed:",error?.message||error);}
       for(const atlas of previous)atlas?.dispose();
     };
@@ -255,8 +255,11 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
     // One genuine Poly Haven ground image is enough to ensure terrain is
     // textured immediately. Mobile loads 1K; desktop retains native 2K.
     // Other biome images replace the temporary ground atlases progressively.
-    const first=await loadGroup([["terrainMeadow",FILES.terrainMeadow]]);
-    Object.assign(textures,first);
+    const [first,firstAsphalt]=await Promise.all([
+      loadGroup([["terrainMeadow",FILES.terrainMeadow]]),
+      loadGroup([["asphalt",FILES.asphalt]])
+    ]);
+    Object.assign(textures,first,firstAsphalt);
     rebuildTerrainAtlases("fallback-2k");
 
     const remainingTerrain=terrainTiles.filter(([name])=>name!=="terrainMeadow")
@@ -271,7 +274,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
 
     // Non-terrain PBR assets are deliberately lower priority than the ground.
     const terrainNames=new Set(terrainTiles.map(([name])=>name));
-    const supportingEntries=Object.entries(FILES).filter(([name])=>!terrainNames.has(name));
+    const supportingEntries=Object.entries(FILES).filter(([name])=>!terrainNames.has(name)&&name!=="asphalt");
     const supportingTextures=await loadGroup(supportingEntries);
     Object.assign(textures,supportingTextures);
     textures.rock=textures.roadStone||textures.roadGravel||null;
