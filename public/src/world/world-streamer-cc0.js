@@ -3,7 +3,7 @@ import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=13";
 import {buildElevationGrid} from "./elevation.js?v=12";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface,setTerrainSatelliteImage} from "./mesh-builders-cc0.js?v=12";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface,setTerrainSatelliteImage} from "./mesh-builders-cc0.js?v=13";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
 import {loadSentinelImage} from "./sentinel-imagery.js?v=1";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
