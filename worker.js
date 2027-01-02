@@ -42,7 +42,7 @@ async function getMicrosoftBuildingsIndex() {
         const values = parseCsvRecord(lines[i]);
         const quadKey = String(values[quadKeyIndex] || "").trim();
         const fileUrl = String(values[urlIndex] || "").trim();
-        if (quadKey && fileUrl.startsWith("https://bfppub.blob.core.windows.net/")) {
+        if (quadKey && fileUrl.startsWith("https://bfppub.z5.web.core.windows.net/2026-11-12/")) {
           rows.push({ quadKey, url: fileUrl, location: locationIndex >= 0 ? String(values[locationIndex] || "") : "" });
         }
       }
@@ -170,7 +170,7 @@ async function microsoftBuildingsTile(request) {
   let target;
   try { target = new URL(raw || ""); } catch { return json({ error: "A valid Microsoft tile URL is required." }, 400); }
   const validPath = target.pathname.includes("/2026-11-12/");
-  if (target.protocol !== "https:" || target.hostname !== "bfppub.blob.core.windows.net" || !validPath) {
+  if (target.protocol !== "https:" || target.hostname !== "bfppub.z5.web.core.windows.net" || !validPath) {
     return json({ error: "Only the pinned Microsoft 2026-11-12 public dataset is allowed." }, 403);
   }
   try {
