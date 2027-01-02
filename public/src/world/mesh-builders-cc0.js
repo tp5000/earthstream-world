@@ -203,7 +203,8 @@ function roadSurfaceClass(tags={},type=""){
   const tracktype=String(tags.tracktype||"").toLowerCase();
   if(["asphalt","chipseal","tarmac","bitumen"].includes(surface))return "asphalt";
   if(["concrete","concrete_lanes","concrete_plates"].includes(surface))return "concrete";
-  if(["paving_stones","sett","cobblestone","bricks","metal","wood"].includes(surface))return "paving";
+  if(["wood","wood_planks","boardwalk"].includes(surface))return "wood";
+  if(["paving_stones","sett","cobblestone","bricks","metal"].includes(surface))return "paving";
   if(["sand","fine_sand"].includes(surface))return "sand";
   if(["rock","rocky","stone","scree","pebblestone"].includes(surface))return "stone";
   if(["gravel","fine_gravel","compacted","pebblestone","gravel_turf"].includes(surface))return "gravel";
@@ -220,12 +221,12 @@ function roadSurfaceClass(tags={},type=""){
   return "asphalt";
 }
 const ROAD_SURFACE_MAP={
-  asphalt:null,concrete:"roadConcrete",paving:"roadConcrete",
+  asphalt:null,concrete:"roadConcrete",paving:"roadPaving",wood:"roadWood",
   gravel:"roadGravel",dirt:"roadDirt",sand:"roadSand",
   stone:"roadStone",mud:"roadMud"
 };
 const ROAD_SURFACE_SCALE={
-  asphalt:1,concrete:.25,paving:.3,gravel:.34,dirt:.30,sand:.24,stone:.28,mud:.30
+  asphalt:1,concrete:.25,paving:.3,wood:.34,gravel:.34,dirt:.30,sand:.24,stone:.28,mud:.30
 };
 function roadWidthMeters(tags={},type=""){
   const raw=parseFloat(String(tags.width||tags.est_width||tags["est_width:carriageway"]||"").replace(/[^0-9.]/g,""));
