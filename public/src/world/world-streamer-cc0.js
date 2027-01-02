@@ -649,18 +649,31 @@ export class WorldStreamer{
     chunk.placements={};chunk.collisionFootprints=[];chunk.rendered=false;chunk.renderStage=0;chunk.renderComplete=false;chunk.roadBatchHolder=null;chunk.roadBatchCursor=0;chunk.buildingBatchHolder=null;chunk.buildingBatchCursor=0;chunk.buildableBuildings=null;chunk.buildingCollisionFootprints=null;chunk.buildingStats=null;chunk.detailCell=null;chunk.detailPending=false;chunk.detailToken=(chunk.detailToken||0)+1;
     this.collisionSyncPending=true;
   }
-  refreshVisibleChunkMaterials(){
+  refreshVisibleTerrainMaterials(){
     const focus=this.lastStreamPosition||{x:0,z:0};
     let refreshed=0;
     for(const chunk of this.chunks.values()){
       if(!chunk.data)continue;
       const distance=this.distanceToChunk(chunk,focus.x,focus.z);
       if(distance>WORLD_RENDER_DISTANCE+450)continue;
-      this.unrenderChunk(chunk);
-      this.queueChunkRender(chunk);
+      const terrainRoot=chunk.placements.terrain;
+      if(!terrainRoot)continue;
+      const previous=terrainRoot.children.find(child=>child.name==="real-elevation-terrain");
+      if(!previous)continue;
+      const next=buildTerrain(chunk.data.grid,this.worldBase,chunk.origin.lat);
+      if(chunk.data.surfaceMask){
+        setTerrainLandcoverMask(next,chunk.data.surfaceMask,chunk.data.surfaceMaskSize||256,chunk.data.surfaceMask2||null);
+      }
+      if(chunk.data.satelliteImage?.data){
+        setTerrainSatelliteImage(next,chunk.data.satelliteImage.data,chunk.data.satelliteImage.size||256);
+      }
+      terrainRoot.remove(previous);
+      const previousHolder=new THREE.Group();
+      previousHolder.add(previous);
+      disposeGroup(previousHolder);
+      terrainRoot.add(next);
       refreshed++;
     }
-    if(refreshed)this.flushCollisionSync(true);
     return refreshed;
   }
   clearChunks(){
