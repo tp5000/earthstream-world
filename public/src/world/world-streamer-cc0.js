@@ -247,58 +247,95 @@ export class WorldStreamer{
   async loadChunk(chunk,priority=50){
     if(chunk.data)return chunk;
     if(chunk.loading)return chunk.loading;
-    const epoch=this.epoch,id=chunk.id,origin=chunk.origin,cacheKey="osm:earth-v14:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
-    const terrainTask=this.scheduler.schedule("elevation:"+epoch+":"+id,priority+10,()=>retrySource(()=>buildElevationGrid(origin,{radius:HALF,segments:WORLD_SEGMENTS})));
-    const osmTask=this.scheduler.schedule("osm:"+epoch+":"+id,priority+7,async()=>{
+    const epoch=this.epoch,id=chunk.id,origin=chunk.origin,cacheKey="osm:earth-v15:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
+    const terrainTask=this.scheduler.schedule("elevation:"+epoch+":"+id,priority+10,
+      ()=>retrySource(()=>buildElevationGrid(origin,{radius:HALF,segments:WORLD_SEGMENTS}))
+    );
+    // Map features are deliberately independent of the terrain bootstrap.
+    // Microsoft supplemental footprints are part of loadOSMRegion and may
+    // take much longer than the first DEM; never make the first visible world
+    // wait for roads/buildings from a remote service.
+    chunk.osmRetryAt=0;
+    chunk.osmLoading=this.scheduler.schedule("osm:"+epoch+":"+id,priority+7,async()=>{
       const cached=await readRegionCache(cacheKey);
       if(cached?.elements?.length)return cached;
       const fresh=await retrySource(()=>loadOSMRegion(origin,HALF),1);
-      if(fresh?.elements?.length)await writeRegionCache(cacheKey,fresh);return fresh;
-    });
-    chunk.loading=Promise.allSettled([terrainTask,osmTask]).then(results=>{
+      if(fresh?.elements?.length)await writeRegionCache(cacheKey,fresh);
+      return fresh;
+    }).then(osm=>{
       if(epoch!==this.epoch||this.chunks.get(id)!==chunk)return null;
-      const [terrainResult,osmResult]=results;
-      if(terrainResult.status!=="fulfilled"){
-        chunk.retryAt=Date.now()+5000;
-        console.warn("Elevation unavailable; sector retained for retry:",id,terrainResult.reason);
-        return null;
-      }
-      const grid=terrainResult.value;
-      const sourceElements=osmResult.status==="fulfilled"?osmResult.value?.elements||[]:[];
-      const features=clipFeaturesToChunk(classifyOSM(sourceElements,origin),HALF);
+      if(chunk.data)this.applyOSMData(chunk,osm);
+      else chunk.pendingOSM=osm;
+      return osm;
+    }).catch(error=>{
+      chunk.osmRetryAt=Date.now()+4000;
+      console.warn("OSM sector load deferred/retry scheduled:",id,error);
+      return null;
+    }).finally(()=>{chunk.osmLoading=null;});
+    // The initial load resolves as soon as elevation is ready. The player,
+    // terrain mesh and camera can start while OSM/ Microsoft/WorldCover data
+    // finish independently.
+    chunk.loading=terrainTask.then(grid=>{
+      if(epoch!==this.epoch||this.chunks.get(id)!==chunk)return null;
+      const emptyFeatures=clipFeaturesToChunk(classifyOSM([],origin),HALF);
       const chunkSeed=(Math.imul(chunk.ix,73856093)^Math.imul(chunk.iy,19349663))>>>0;
-      const fallbackTrees=addForestFallback(features.areas,chunkSeed);
-      const fallbackGrass=addGrassFallback(features.areas,chunkSeed);
-      const ecology=addProceduralVegetation(grid,features,chunkSeed);
-      const trees=mergeTrees([...fallbackTrees,...ecology.trees],features.treeNodes,features.roads,features.buildings);
-      const grasses=mergeTrees([...fallbackGrass,...ecology.grasses],[],features.roads,features.buildings,LOW_POWER_DEVICE?600:1900,2.8);
-      chunk.fallbackTrees=fallbackTrees;chunk.fallbackGrass=fallbackGrass;
+      const ecology=addProceduralVegetation(grid,emptyFeatures,chunkSeed);
+      chunk.fallbackTrees=[];chunk.fallbackGrass=[];
       chunk.proceduralTrees=ecology.trees;chunk.proceduralGrasses=ecology.grasses;
       chunk.vegetationLoaded=false;chunk.vegetationLoading=null;
-      chunk.osmLoaded=osmResult.status==="fulfilled";
-      chunk.osmRetryAt=chunk.osmLoaded?0:Date.now()+4000;
-      chunk.data={grid,features,trees,grasses};
-      this.loadSatelliteImagery(chunk,priority);
+      chunk.osmLoaded=false;
+      chunk.osmRetryAt=chunk.osmRetryAt||0;
+      chunk.data={
+        grid,features:emptyFeatures,
+        trees:ecology.trees||[],grasses:ecology.grasses||[]
+      };
       if(!this.isWorldBaseReady()&&chunk.ix===this.anchorChunk.x&&chunk.iy===this.anchorChunk.y){
         const anchorLocalX=-chunk.offsetX,anchorLocalZ=-chunk.offsetZ;
         this.worldBase=grid.heightAt(anchorLocalX,anchorLocalZ);
         if(!Number.isFinite(this.worldBase))this.worldBase=grid.base||0;
       }
+      // Apply OSM immediately when it completed before the DEM.
+      if(chunk.pendingOSM){
+        const pending=chunk.pendingOSM;chunk.pendingOSM=null;
+        this.applyOSMData(chunk,pending);
+      }
+      this.loadSatelliteImagery(chunk,priority);
       if(this.isWorldBaseReady()){
         const distance=this.distanceToChunk(chunk,this.lastStreamPosition?.x||0,this.lastStreamPosition?.z||0);
         if(distance<=WORLD_RENDER_DISTANCE)this.renderChunk(chunk);
       }
       this.emitStatus();
-      if(terrainResult.status!=="fulfilled")console.warn("Terrain chunk fallback:",terrainResult.reason);
-      if(osmResult.status!=="fulfilled")console.warn("OSM chunk unavailable:",osmResult.reason);
       return chunk;
+    }).catch(error=>{
+      chunk.retryAt=Date.now()+5000;
+      console.warn("Elevation sector load failed:",id,error);
+      return null;
     }).finally(()=>{chunk.loading=null;});
     return chunk.loading;
+  }
+  applyOSMData(chunk,osm){
+    if(!chunk?.data||!osm||chunk.osmLoaded)return null;
+    const features=clipFeaturesToChunk(classifyOSM(osm.elements||[],chunk.origin),HALF);
+    const chunkSeed=(Math.imul(chunk.ix,73856093)^Math.imul(chunk.iy,19349663))>>>0;
+    const fallbackTrees=addForestFallback(features.areas,chunkSeed);
+    const fallbackGrass=addGrassFallback(features.areas,chunkSeed);
+    const ecology=addProceduralVegetation(chunk.data.grid,features,chunkSeed);
+    const trees=mergeTrees([...fallbackTrees,...(ecology.trees||[])],features.treeNodes,features.roads,features.buildings);
+    const grasses=mergeTrees([...fallbackGrass,...(ecology.grasses||[])],[],features.roads,features.buildings,LOW_POWER_DEVICE?600:1900,2.8);
+    chunk.fallbackTrees=fallbackTrees;chunk.fallbackGrass=fallbackGrass;
+    chunk.proceduralTrees=ecology.trees||[];chunk.proceduralGrasses=ecology.grasses||[];
+    chunk.data.features=features;chunk.data.trees=trees;chunk.data.grasses=grasses;
+    chunk.osmLoaded=true;chunk.osmRetryAt=0;chunk.pendingOSM=null;
+    if(chunk.rendered)this.refreshChunkInfrastructure(chunk);
+    else this.renderChunk(chunk);
+    this.loadVegetation(chunk);
+    this.emitStatus();
+    return chunk;
   }
   loadOSMRetry(chunk,priority=50){
     if(!chunk.data||chunk.osmLoaded||chunk.osmLoading)return;
     if(chunk.osmRetryAt&&chunk.osmRetryAt>Date.now())return;
-    const epoch=this.epoch,id=chunk.id,cacheKey="osm:earth-v14:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
+    const epoch=this.epoch,id=chunk.id,cacheKey="osm:earth-v15:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
     chunk.osmLoading=this.scheduler.schedule("osm-retry:"+epoch+":"+id,priority+7,async()=>{
       const cached=await readRegionCache(cacheKey);
       if(cached?.elements?.length)return cached;
@@ -307,26 +344,7 @@ export class WorldStreamer{
       return fresh;
     }).then(osm=>{
       if(epoch!==this.epoch||this.chunks.get(id)!==chunk)return null;
-      const features=clipFeaturesToChunk(classifyOSM(osm?.elements||[],chunk.origin),HALF);
-      const chunkSeed=(Math.imul(chunk.ix,73856093)^Math.imul(chunk.iy,19349663))>>>0;
-      const fallbackTrees=addForestFallback(features.areas,chunkSeed);
-      const fallbackGrass=addGrassFallback(features.areas,chunkSeed);
-      const ecology=addProceduralVegetation(chunk.data.grid,features,chunkSeed);
-      const trees=mergeTrees([...fallbackTrees,...ecology.trees],features.treeNodes,features.roads,features.buildings);
-      const grasses=mergeTrees([...fallbackGrass,...ecology.grasses],[],features.roads,features.buildings,LOW_POWER_DEVICE?600:1900,2.8);
-      chunk.fallbackTrees=fallbackTrees;chunk.fallbackGrass=fallbackGrass;
-      chunk.proceduralTrees=ecology.trees;chunk.proceduralGrasses=ecology.grasses;
-      chunk.data.features=features;
-      chunk.data.trees=trees;
-      chunk.data.grasses=grasses;
-      chunk.osmLoaded=true;
-      chunk.osmRetryAt=0;
-      if(chunk.rendered){
-        this.refreshChunkInfrastructure(chunk);
-      }
-      this.loadVegetation(chunk);
-      this.emitStatus();
-      return chunk;
+      return this.applyOSMData(chunk,osm);
     }).catch(error=>{
       chunk.osmRetryAt=Date.now()+15000;
       console.warn("OSM sector retry failed:",id,error);
