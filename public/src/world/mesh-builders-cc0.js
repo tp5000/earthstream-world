@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=11";
+import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=12";
 import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=6";
 const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
 const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
@@ -106,7 +106,7 @@ export function buildTerrain(grid,worldBase=0,latitude=0){
     const a=row*n+col,b=a+1,c=a+n,d=c+1;indices.push(a,b,c,b,d,c);
   }
   const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,metalness:0});
-  applyTerrainSurfaces(material,{repeat:.22,strength:1,maskRadius:r,worldBase,latitude});
+  applyTerrainSurfaces(material,{repeat:.065,strength:1,maskRadius:r,worldBase,latitude});
   const mesh=meshFrom(positions,indices,colours,material);mesh.receiveShadow=true;mesh.name="real-elevation-terrain";return mesh;
 }
 export function setTerrainLandcoverMask(mesh,data,size=256,data2=null){
