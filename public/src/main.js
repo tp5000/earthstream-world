@@ -543,18 +543,21 @@ async function bootEarthstream(){
   $("menuToggle").setAttribute("aria-expanded","false");
   $("miniMapRange").textContent=mapRangeLabel(MINI_MAP_RANGE);
   setMapRange(activeMapRange);
-  // Surface assets must never block the first playable world sector.
-  // Load native-resolution textures in parallel, then rebuild visible chunks
-  // so their final materials use the completed texture library.
-  const textureTask=loadSurfaceTextures(renderer).then(()=>{
-    worldStreamer.refreshVisibleTerrainMaterials();
-    console.info("EarthStream native-resolution surface materials are ready.");
-  }).catch(error=>{
-    console.warn("Surface materials unavailable; keeping safe terrain materials:",error?.message||error);
-  });
+  // Get the first playable terrain on screen before starting the large
+  // native-resolution texture downloads. On phones, doing both at once can
+  // saturate network, CPU and GPU memory during the most important load phase.
   progress(5,"Connecting to streamed Earth sectors…");
   await loadRegion(SAMPLE,SAMPLE.name);
-  textureTask.catch(()=>{});
+  const beginSurfaceTextures=()=>{
+    loadSurfaceTextures(renderer).then(()=>{
+      worldStreamer.refreshVisibleTerrainMaterials();
+      console.info("EarthStream native-resolution surface materials are ready.");
+    }).catch(error=>{
+      console.warn("Surface materials unavailable; keeping safe terrain materials:",error?.message||error);
+    });
+  };
+  if(typeof requestIdleCallback==="function")requestIdleCallback(beginSurfaceTextures,{timeout:6000});
+  else setTimeout(beginSurfaceTextures,2200);
 }
 bootEarthstream().catch(error=>{
   console.error(error);setStatus("Engine error");progress(0,error.message);toast("Could not initialise the selected region.");
