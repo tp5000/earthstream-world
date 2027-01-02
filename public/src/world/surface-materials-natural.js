@@ -142,90 +142,125 @@ export function getBuildingMaterial(style){
   return material;
 }
 
-export async function loadSurfaceTextures(renderer){
-  const loader=new THREE.TextureLoader();
-  const lowPower=LOW_POWER_TEXTURE_DEVICE;
-  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,8);
-  const queue=Object.entries(FILES),entries=[];
-  let cursor=0;
-  const loadOne=([name,url])=>new Promise(resolve=>{
-    let settled=false;
-    const finish=value=>{if(settled)return;settled=true;resolve([name,value]);};
-    const timeout=setTimeout(()=>{console.warn("Surface texture timed out:",name);finish(null);},lowPower?14000:18000);
-    loader.load(url,texture=>{
-      clearTimeout(timeout);
-      texture.colorSpace=(name.endsWith("Normal")||name.endsWith("Roughness"))?THREE.NoColorSpace:THREE.SRGBColorSpace;
-      texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
-      texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
-      texture.generateMipmaps=true;texture.anisotropy=maxAnisotropy;
-      texture.userData.earthstreamShared=true;texture.userData.earthstreamSource=name;
-      texture.needsUpdate=true;finish(texture);
-    },undefined,error=>{
-      clearTimeout(timeout);console.warn("Surface texture unavailable:",name,error?.message||error);finish(null);
-    });
-  });
-  const worker=async()=>{while(cursor<queue.length){const item=queue[cursor++];entries.push(await loadOne(item));}};
-  await Promise.all(Array.from({length:lowPower?3:6},worker));
-  textures=Object.fromEntries(entries);
-
-  // Each terrain atlas cell is exactly the native 2K source resolution.
-  // No mobile downsampling, atlas rescaling or browser-side texture compression.
-  const tileSize=2048;
-  const makeAtlas=(tiles,columns,rows,label)=>{
-    const canvas=document.createElement("canvas");
-    canvas.width=tileSize*columns;canvas.height=tileSize*rows;
-    const context=canvas.getContext("2d",{alpha:false});
-    if(!context){console.warn("Could not create "+label+" atlas");return null;}
-    context.imageSmoothingEnabled=false;
-    tiles.forEach(([name,fallback],index)=>{
-      const x=(index%columns)*tileSize,y=Math.floor(index/columns)*tileSize;
-      context.fillStyle=fallback;context.fillRect(x,y,tileSize,tileSize);
-      // Never leave a biome as a flat colour when one CDN asset is temporarily unavailable.
-      const source=textures[name]?.image||textures.terrainMeadow?.image||textures.terrainSteppe?.image||textures.terrainAlpine?.image;
-      if(source&&(source.naturalWidth||source.width)&&(source.naturalHeight||source.height)){
-        const sourceWidth=source.naturalWidth||source.width,sourceHeight=source.naturalHeight||source.height;
-        if(sourceWidth!==tileSize||sourceHeight!==tileSize){
-          console.warn(label+" rejected a non-native Poly Haven texture size:",name,sourceWidth+"x"+sourceHeight);
+let surfaceLoadTask=null;
+export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
+  if(surfaceLoadTask)return surfaceLoadTask;
+  surfaceLoadTask=(async()=>{
+    const loader=new THREE.TextureLoader();
+    const lowPower=LOW_POWER_TEXTURE_DEVICE;
+    const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,8);
+    const terrainTiles=[
+      ["terrainRainforest","#4f5542"],["terrainTemperateForest","#615746"],
+      ["terrainBorealForest","#625b4a"],["terrainMeadow","#71845a"],
+      ["terrainSavanna","#97845c"],["terrainDesert","#c7ad7b"],
+      ["terrainAlpine","#77736a"],["terrainSnow","#d6d9d8"],
+      ["terrainWetland","#756b58"],["terrainFarmland","#8b704e"],
+      ["terrainUrban","#777b7a"],["terrainCoast","#b5a17d"],
+      ["terrainSteppe","#8b8069"],["terrainTundra","#77766f"],
+      ["terrainScrub","#81765e"],["terrainScree","#77736b"]
+    ];
+    const loadGroup=async(entries)=>{
+      const results=[];let cursor=0;
+      const loadOne=([name,url])=>new Promise(resolve=>{
+        let settled=false,timeout=0;
+        const finish=value=>{
+          if(settled){value?.dispose?.();return;}
+          settled=true;clearTimeout(timeout);resolve([name,value]);
+        };
+        timeout=setTimeout(()=>{
+          console.warn("Surface texture timed out:",name);
+          finish(null);
+        },lowPower?14000:18000);
+        loader.load(url,texture=>{
+          texture.colorSpace=(name.endsWith("Normal")||name.endsWith("Roughness"))?THREE.NoColorSpace:THREE.SRGBColorSpace;
+          texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
+          texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
+          texture.generateMipmaps=true;texture.anisotropy=maxAnisotropy;
+          texture.userData.earthstreamShared=true;texture.userData.earthstreamSource=name;
+          texture.needsUpdate=true;finish(texture);
+        },undefined,error=>{
+          console.warn("Surface texture unavailable:",name,error?.message||error);
+          finish(null);
+        });
+      });
+      const worker=async()=>{
+        while(cursor<entries.length){
+          const item=entries[cursor++];
+          results.push(await loadOne(item));
+        }
+      };
+      await Promise.all(Array.from({length:lowPower?3:6},worker));
+      return Object.fromEntries(results);
+    };
+    const makeAtlas=(tiles,group)=>{
+      const tileSize=2048,columns=2,rows=2;
+      const canvas=document.createElement("canvas");
+      canvas.width=tileSize*columns;canvas.height=tileSize*rows;
+      const context=canvas.getContext("2d",{alpha:false});
+      if(!context)throw new Error("Could not create terrain texture atlas "+group);
+      context.imageSmoothingEnabled=false;
+      tiles.forEach(([name,fallback],index)=>{
+        const x=(index%columns)*tileSize,y=Math.floor(index/columns)*tileSize;
+        context.fillStyle=fallback;context.fillRect(x,y,tileSize,tileSize);
+        const source=textures[name]?.image||textures.terrainMeadow?.image||
+          textures.terrainSteppe?.image||textures.terrainAlpine?.image;
+        if(!source)return;
+        const width=source.naturalWidth||source.width,height=source.naturalHeight||source.height;
+        if(width!==tileSize||height!==tileSize){
+          console.warn("Terrain atlas rejected a non-native Poly Haven texture size:",name,width+"x"+height);
           return;
         }
         try{context.drawImage(source,x,y);}
-        catch(error){console.warn(label+" atlas fallback:",name,error?.message||error);}
-      }
-    });
-    const atlas=new THREE.CanvasTexture(canvas);
-    atlas.colorSpace=THREE.SRGBColorSpace;
-    atlas.wrapS=THREE.ClampToEdgeWrapping;atlas.wrapT=THREE.ClampToEdgeWrapping;
-    atlas.flipY=false;
-    atlas.magFilter=THREE.LinearFilter;atlas.minFilter=THREE.LinearMipmapLinearFilter;
-    atlas.generateMipmaps=true;atlas.anisotropy=maxAnisotropy;atlas.needsUpdate=true;
-    atlas.userData.earthstreamShared=true;
-    atlas.userData.earthstreamAtlas=label;
-    return atlas;
-  };
-  // One atlas stores 16 distinct geographic ground materials. Each cell is a
-  // single material choice; the shader does not average unrelated biome layers.
-  const terrainTiles=[
-    ["terrainRainforest","#4f5542"],["terrainTemperateForest","#615746"],
-    ["terrainBorealForest","#625b4a"],["terrainMeadow","#71845a"],
-    ["terrainSavanna","#97845c"],["terrainDesert","#c7ad7b"],
-    ["terrainAlpine","#77736a"],["terrainSnow","#d6d9d8"],
-    ["terrainWetland","#756b58"],["terrainFarmland","#8b704e"],
-    ["terrainUrban","#777b7a"],["terrainCoast","#b5a17d"],
-    ["terrainSteppe","#8b8069"],["terrainTundra","#77766f"],
-    ["terrainScrub","#81765e"],["terrainScree","#77736b"]
-  ];
-  // Four 2x2 atlases keep the maximum GPU texture dimension at 4096 while
-  // retaining every original 2048x2048 Poly Haven terrain image pixel-for-pixel.
-  textures.terrainAtlases=[];
-  for(let group=0;group<4;group++){
-    const atlas=makeAtlas(terrainTiles.slice(group*4,group*4+4),2,2,"terrain-"+group);
-    textures.terrainAtlases.push(atlas);
-  }
-  // Retaining-wall and foundation meshes share this single CC0 rocky material.
-  textures.rock=textures.roadStone||textures.roadGravel||null;
-  // Discard temporary source textures after atlas packing to keep GPU memory bounded.
-  for(const [name] of terrainTiles){textures[name]?.dispose();delete textures[name];}
-  return textures;
+        catch(error){console.warn("Terrain atlas fallback:",name,error?.message||error);}
+      });
+      const atlas=new THREE.CanvasTexture(canvas);
+      atlas.colorSpace=THREE.SRGBColorSpace;
+      atlas.wrapS=THREE.ClampToEdgeWrapping;atlas.wrapT=THREE.ClampToEdgeWrapping;
+      atlas.flipY=false;atlas.magFilter=THREE.LinearFilter;
+      atlas.minFilter=THREE.LinearMipmapLinearFilter;
+      atlas.generateMipmaps=true;atlas.anisotropy=maxAnisotropy;atlas.needsUpdate=true;
+      atlas.userData.earthstreamShared=true;atlas.userData.earthstreamAtlas="terrain-"+group;
+      return atlas;
+    };
+    const rebuildTerrainAtlases=stage=>{
+      const previous=textures.terrainAtlases||[];
+      const next=[];
+      for(let group=0;group<4;group++)next.push(makeAtlas(terrainTiles.slice(group*4,group*4+4),group));
+      textures.terrainAtlases=next;
+      try{onTerrainReady({stage,loaded:terrainTiles.filter(([name])=>!!textures[name]).length,total:terrainTiles.length});}
+      catch(error){console.warn("Terrain texture refresh callback failed:",error?.message||error);}
+      for(const atlas of previous)atlas?.dispose();
+    };
+
+    // One genuine 2K Poly Haven ground image is enough to ensure terrain is
+    // textured immediately. Other biome images then replace the temporary
+    // repeated ground atlases as they arrive.
+    const first=await loadGroup([["terrainMeadow",FILES.terrainMeadow]]);
+    Object.assign(textures,first);
+    rebuildTerrainAtlases("fallback-2k");
+
+    const remainingTerrain=terrainTiles.filter(([name])=>name!=="terrainMeadow")
+      .map(([name])=>[name,FILES[name]]);
+    const terrainEntries=await loadGroup(remainingTerrain);
+    Object.assign(textures,terrainEntries);
+    rebuildTerrainAtlases("biome-2k");
+
+    // All 16 original 2K source maps have now been packed without downsampling.
+    // Release temporary terrain image objects after the final atlas is ready.
+    for(const [name] of terrainTiles){textures[name]?.dispose();delete textures[name];}
+
+    // Non-terrain PBR assets are deliberately lower priority than the ground.
+    const terrainNames=new Set(terrainTiles.map(([name])=>name));
+    const supportingEntries=Object.entries(FILES).filter(([name])=>!terrainNames.has(name));
+    const supportingTextures=await loadGroup(supportingEntries);
+    Object.assign(textures,supportingTextures);
+    textures.rock=textures.roadStone||textures.roadGravel||null;
+    return textures;
+  })().catch(error=>{
+    surfaceLoadTask=null;
+    throw error;
+  });
+  return surfaceLoadTask;
 }
 export function getSurfaceTexture(name){return textures[name]||null;}
 
