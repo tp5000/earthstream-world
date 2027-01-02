@@ -38,10 +38,15 @@ async function getMicrosoftBuildingsIndex() {
         const values = parseCsvRecord(line);
         const quadKey = String(values[1] || "").trim();
         const fileUrl = String(values[2] || "").trim();
+        const sizeLabel = String(values[3] || "").trim().toUpperCase();
+        const sizeMatch = sizeLabel.match(/^(\d+(?:\.\d+)?)\s*(B|KB|MB|GB)$/);
+        if (!sizeMatch) continue;
+        const sizeMultiplier = { B: 1, KB: 1024, MB: 1024 * 1024, GB: 1024 * 1024 * 1024 }[sizeMatch[2]];
+        const sizeBytes = Math.round(Number(sizeMatch[1]) * sizeMultiplier);
         if (/^[0-3]{9}$/.test(quadKey) &&
             fileUrl.startsWith("https://bfppub.z5.web.core.windows.net/2026-11-12/") &&
             fileUrl.endsWith(".csv.gz")) {
-          rows.push({ quadKey, url: fileUrl, location: String(values[0] || "") });
+          rows.push({ quadKey, url: fileUrl, location: String(values[0] || ""), size: sizeLabel, sizeBytes });
         }
       }
       microsoftBuildingsIndexCache = rows;
@@ -101,7 +106,13 @@ async function microsoftBuildingsIndex(request) {
       if (!keys.has(row.quadKey)) continue;
       selected.set(row.url, row);
     }
-    const files = [...selected.values()].slice(0, 12);
+    const mobileProfile = new URL(request.url).searchParams.get("profile") === "mobile";
+    // Avoid downloading very large gzip parts on handheld devices. These
+    // are optional supplements; OSM remains the authoritative map fallback.
+    const maximumFileBytes = (mobileProfile ? 12 : 32) * 1024 * 1024;
+    const files = [...selected.values()]
+      .filter(row => row.sizeBytes > 0 && row.sizeBytes <= maximumFileBytes)
+      .slice(0, 8);
     return new Response(JSON.stringify({
       release: MICROSOFT_BUILDINGS_RELEASE,
       files,
