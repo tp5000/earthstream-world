@@ -560,8 +560,9 @@ async function bootEarthstream(){
       console.warn("Surface materials unavailable; keeping natural fallback terrain:",error?.message||error);
     });
   };
-  if(typeof requestIdleCallback==="function")requestIdleCallback(beginSurfaceTextures,{timeout:6000});
-  else setTimeout(beginSurfaceTextures,2200);
+  // Start the first native 2K ground image immediately after the first sector
+  // is playable. Downloads remain asynchronous and never block world startup.
+  beginSurfaceTextures();
 }
 bootEarthstream().catch(error=>{
   console.error(error);setStatus("Engine error");progress(0,error.message);toast("Could not initialise the selected region.");
