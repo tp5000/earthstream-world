@@ -140,6 +140,8 @@ async function osmRegion(req, res) {
     for(const key of ids){let list=nodeToRoads.get(key);if(!list)nodeToRoads.set(key,list=[]);list.push(roadIndexes.get(road));}
     return ids;
   });
+  // Build the motor-vehicle network first. Do not let dense sidewalk/path
+  // meshes consume the vehicle-road budget in cities.
   const seedPool=roads.filter(road=>roadRank(road.tags.highway)<=4);
   const seedBudget=Math.min(maxRoads,Math.max(24,Math.floor(maxRoads*.42)));
   const seeds=balancedPick(seedPool,seedBudget);
@@ -158,7 +160,8 @@ async function osmRegion(req, res) {
       selected.add(index);
       const neighbours=new Set();
       for(const key of roadNodes[index])for(const other of nodeToRoads.get(key)||[]){
-        if(!selected.has(other)&&!queued.has(other))neighbours.add(other);
+        if(selected.has(other)||queued.has(other))continue;
+        if(roadRank(roads[other].tags.highway)<=5)neighbours.add(other);
       }
       const ordered=[...neighbours].sort((a,b)=>
         roadRank(roads[a].tags.highway)-roadRank(roads[b].tags.highway)||
@@ -175,7 +178,37 @@ async function osmRegion(req, res) {
     for(const road of extraSeeds)enqueue(roadIndexes.get(road));
     expandConnectedNetwork();
   }
-  const selectedSourceRoads=roads.filter((road,index)=>selected.has(index));
+
+  // Preserve pedestrian-only networks too: village lanes, sidewalks, park
+  // walks, cycleways, bridleways and mountain trails are frequently not
+  // connected to a vehicle-road centreline.
+  const maxPaths=mobileProfile?420:640;
+  const pathPool=roads.filter((road,index)=>!selected.has(index)&&roadRank(road.tags.highway)>=6&&roadRank(road.tags.highway)<=7);
+  const pathSeeds=balancedPick(pathPool,Math.min(maxPaths,Math.max(20,Math.floor(maxPaths*.35))));
+  const selectedPaths=new Set(),queuedPaths=new Set(),pathQueue=[];
+  const enqueuePath=index=>{
+    if(selected.has(index)||selectedPaths.has(index)||queuedPaths.has(index))return;
+    queuedPaths.add(index);pathQueue.push(index);
+  };
+  for(const road of pathSeeds)enqueuePath(roadIndexes.get(road));
+  let pathCursor=0;
+  while(pathCursor<pathQueue.length&&selectedPaths.size<maxPaths){
+    const index=pathQueue[pathCursor++];
+    queuedPaths.delete(index);
+    if(selected.has(index)||selectedPaths.has(index))continue;
+    selectedPaths.add(index);
+    const neighbours=new Set();
+    for(const key of roadNodes[index])for(const other of nodeToRoads.get(key)||[]){
+      if(selected.has(other)||selectedPaths.has(other)||queuedPaths.has(other))continue;
+      const rank=roadRank(roads[other].tags.highway);
+      if(rank>=6&&rank<=7)neighbours.add(other);
+    }
+    const ordered=[...neighbours].sort((a,b)=>
+      roadRank(roads[a].tags.highway)-roadRank(roads[b].tags.highway)||
+      distanceToCentre(roads[a].geometry)-distanceToCentre(roads[b].geometry));
+    for(const other of ordered)enqueuePath(other);
+  }
+  const selectedSourceRoads=roads.filter((road,index)=>selected.has(index)||selectedPaths.has(index));
   // Build junction metadata from the retained ways only. Every shared node
   // remains in the geometry so the renderer can build one common paved hub.
   const selectedNodeWays=new Map();
@@ -205,7 +238,7 @@ async function osmRegion(req, res) {
 
   return res.json({
     elements:output,
-    stats:{sourceRoads:roads.length,renderRoads:selectedRoads.length,connectedRoads:selectedRoads.length,sourceBuildings:buildings.length,renderBuildings:selectedBuildings.length,sourceTrees:trees.length,renderTrees:selectedTrees.length},
+    stats:{sourceRoads:roads.length,renderRoads:selectedRoads.length,connectedRoads:selected.size,renderPaths:selectedPaths.size,sourceBuildings:buildings.length,renderBuildings:selectedBuildings.length,sourceTrees:trees.length,renderTrees:trees.length},
     source:"© OpenStreetMap contributors",
     attribution:"https://www.openstreetmap.org/copyright"
   });
