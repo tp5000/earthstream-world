@@ -24,7 +24,9 @@ const WORLD_DETAIL_DISTANCE=MOBILE_VIEW?1350:LOW_POWER_DESKTOP?1350:4800;
 export const WORLD_LOAD_DISTANCE=MOBILE_VIEW?4500:LOW_POWER_DESKTOP?3900:9000;
 export const WORLD_UNLOAD_DISTANCE=WORLD_LOAD_DISTANCE+1800;
 const HALF=WORLD_CHUNK_SIZE/2;
-const WORLD_SEGMENTS=LOW_POWER_DEVICE?56:88;
+// Mobile sectors sample the GLO-30 DEM at ~44 m spacing (72 samples over 3.2 km),
+// rather than discarding one in every two source cells at the old 56-sample grid.
+const WORLD_SEGMENTS=LOW_POWER_DEVICE?72:88;
 async function retrySource(task,attempts=3){
   let error;
   for(let i=0;i<attempts;i++){
