@@ -44,6 +44,8 @@ const FILES={
   roadSand:phTerrainDiffuse("sand_01"),
   roadStone:phTerrainDiffuse("concrete_rock_path"),
   roadConcrete:phTerrainDiffuse("concrete_pavement_02"),
+  roadPaving:phTerrainDiffuse("pavement_02"),
+  roadWood:phTerrainDiffuse("wood_planks"),
   roadMud:phTerrainDiffuse("damp_sand")
 };
 let textures={};
