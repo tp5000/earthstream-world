@@ -12,7 +12,9 @@ const LOW_POWER_TEXTURE_DEVICE=(()=>{
   return coarse||(memory>0&&memory<=8)||(threads>0&&threads<=8)||saveData;
 })();
 const phTerrainDiffuse=id=>{
-  const resolution=LOW_POWER_TEXTURE_DEVICE?"1k":"2k";
+  // Always use the original Poly Haven 2K source file. Device profiles may
+  // limit concurrency and anisotropy, but never substitute a smaller asset.
+  const resolution="2k";
   return "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/"+resolution+"/"+id+"/"+id+"_diff_"+resolution+".jpg";
 };
 const FILES={
@@ -143,7 +145,7 @@ export function getBuildingMaterial(style){
 export async function loadSurfaceTextures(renderer){
   const loader=new THREE.TextureLoader();
   const lowPower=LOW_POWER_TEXTURE_DEVICE;
-  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,lowPower?2:8);
+  const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,8);
   const queue=Object.entries(FILES),entries=[];
   let cursor=0;
   const loadOne=([name,url])=>new Promise(resolve=>{
@@ -166,9 +168,9 @@ export async function loadSurfaceTextures(renderer){
   await Promise.all(Array.from({length:lowPower?3:6},worker));
   textures=Object.fromEntries(entries);
 
-  // Source maps are packed into shared atlases. Mobile uses 256 px tiles
-  // to limit decoded texture memory; desktop uses 512 px tiles.
-  const tileSize=lowPower?512:768;
+  // Each terrain atlas cell is exactly the native 2K source resolution.
+  // No mobile downsampling, atlas rescaling or browser-side texture compression.
+  const tileSize=2048;
   const makeAtlas=(tiles,columns,rows,label)=>{
     const canvas=document.createElement("canvas");
     canvas.width=tileSize*columns;canvas.height=tileSize*rows;
@@ -181,7 +183,12 @@ export async function loadSurfaceTextures(renderer){
       // Never leave a biome as a flat colour when one CDN asset is temporarily unavailable.
       const source=textures[name]?.image||textures.terrainMeadow?.image||textures.terrainSteppe?.image||textures.terrainAlpine?.image;
       if(source&&(source.naturalWidth||source.width)&&(source.naturalHeight||source.height)){
-        try{context.drawImage(source,x,y,tileSize,tileSize);}
+        const sourceWidth=source.naturalWidth||source.width,sourceHeight=source.naturalHeight||source.height;
+        if(sourceWidth!==tileSize||sourceHeight!==tileSize){
+          console.warn(label+" rejected a non-native Poly Haven texture size:",name,sourceWidth+"x"+sourceHeight);
+          continue;
+        }
+        try{context.drawImage(source,x,y);}
         catch(error){console.warn(label+" atlas fallback:",name,error?.message||error);}
       }
     });
@@ -207,7 +214,13 @@ export async function loadSurfaceTextures(renderer){
     ["terrainSteppe","#8b8069"],["terrainTundra","#77766f"],
     ["terrainScrub","#81765e"],["terrainScree","#77736b"]
   ];
-  textures.terrainAtlas=makeAtlas(terrainTiles,4,4,"terrain");
+  // Four 2x2 atlases keep the maximum GPU texture dimension at 4096 while
+  // retaining every original 2048x2048 Poly Haven terrain image pixel-for-pixel.
+  textures.terrainAtlases=[];
+  for(let group=0;group<4;group++){
+    const atlas=makeAtlas(terrainTiles.slice(group*4,group*4+4),2,2,"terrain-"+group);
+    textures.terrainAtlases.push(atlas);
+  }
   // Retaining-wall and foundation meshes share this single CC0 rocky material.
   textures.rock=textures.roadStone||textures.roadGravel||null;
   // Discard temporary source textures after atlas packing to keep GPU memory bounded.
@@ -267,15 +280,18 @@ vec3 earthAtlasSample(vec2 uv,float tile){
 }
 
 export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=1600,worldBase=0,latitude=0}={}){
-  const atlas=getSurfaceTexture("terrainAtlas");
-  if(!atlas)return material;
+  const atlases=textures.terrainAtlases;
+  if(!Array.isArray(atlases)||atlases.length!==4||atlases.some(atlas=>!atlas))return material;
   let landcoverTexture=null,activeShader=null;
   const previousCompile=material.onBeforeCompile;
   const previousKey=material.customProgramCacheKey?.bind(material);
   const newline=String.fromCharCode(10);
   material.onBeforeCompile=(shader,renderer)=>{
     previousCompile?.call(material,shader,renderer);
-    shader.uniforms.uEarthTerrainAtlas={value:atlas};
+    shader.uniforms.uEarthTerrainAtlas0={value:atlases[0]};
+    shader.uniforms.uEarthTerrainAtlas1={value:atlases[1]};
+    shader.uniforms.uEarthTerrainAtlas2={value:atlases[2]};
+    shader.uniforms.uEarthTerrainAtlas3={value:atlases[3]};
     shader.uniforms.uEarthLandcoverMask={value:landcoverTexture||atlas};
     shader.uniforms.uEarthHasLandcover={value:landcoverTexture?1:0};
     shader.uniforms.uEarthTerrainRepeat={value:repeat};
@@ -299,7 +315,10 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "varying vec3 vEarthTerrainPosition;",
       "varying vec3 vEarthTerrainNormal;",
       "varying vec2 vEarthCoverUv;",
-      "uniform sampler2D uEarthTerrainAtlas;",
+      "uniform sampler2D uEarthTerrainAtlas0;",
+      "uniform sampler2D uEarthTerrainAtlas1;",
+      "uniform sampler2D uEarthTerrainAtlas2;",
+      "uniform sampler2D uEarthTerrainAtlas3;",
       "uniform sampler2D uEarthLandcoverMask;",
       "uniform float uEarthHasLandcover;",
       "uniform float uEarthTerrainRepeat;",
@@ -307,9 +326,15 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
       "uniform float uEarthTerrainWorldBase;",
       "uniform float uEarthTerrainLatitude;",
       "vec3 earthAtlasSample(vec2 uv,float tile){",
-      "  vec2 cell=vec2(mod(tile,4.0),floor(tile/4.0));",
-      "  vec2 localUv=clamp(fract(uv),vec2(0.045),vec2(0.955));",
-      "  return texture2D(uEarthTerrainAtlas,(cell+localUv)/4.0).rgb;",
+      "  float group=floor(tile/4.0);",
+      "  float localTile=mod(tile,4.0);",
+      "  vec2 cell=vec2(mod(localTile,2.0),floor(localTile/2.0));",
+      "  vec2 localUv=clamp(fract(uv),vec2(0.035),vec2(0.965));",
+      "  vec2 atlasUv=(cell+localUv)/2.0;",
+      "  if(group<0.5) return texture2D(uEarthTerrainAtlas0,atlasUv).rgb;",
+      "  if(group<1.5) return texture2D(uEarthTerrainAtlas1,atlasUv).rgb;",
+      "  if(group<2.5) return texture2D(uEarthTerrainAtlas2,atlasUv).rgb;",
+      "  return texture2D(uEarthTerrainAtlas3,atlasUv).rgb;",
       "}",
       "float earthHash(vec2 p){",
       "  vec3 q=fract(vec3(p.xyx)*0.1031);",
@@ -359,7 +384,7 @@ export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=
     ].join(newline));
     activeShader=shader;
   };
-  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-biome-dominant-triplanar-v1");
+  material.customProgramCacheKey=()=>((previousKey?previousKey():"")+"|earth-biome-native-2k-atlases-v2");
   material.userData=material.userData||{};
   const makeLandcoverTexture=(data,size)=>{
     const texture=new THREE.DataTexture(data,size,size,THREE.RGBAFormat,THREE.UnsignedByteType);
