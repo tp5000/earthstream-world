@@ -167,6 +167,7 @@ async function loadMicrosoftBuildings(boxes,osmElements,onProgress=()=>{}){
       const west=box[1],south=box[0],east=box[3],north=box[2];
       const endpoint=new URL("/api/microsoft-index",location.origin);
       endpoint.searchParams.set("bbox",[west,south,east,north].join(","));
+      endpoint.searchParams.set("profile",LOW_POWER_MAP_PROFILE?"mobile":"desktop");
       const response=await fetch(endpoint,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(7000)});
       if(!response.ok)throw new Error("Microsoft footprint index returned "+response.status);
       const index=await response.json();
