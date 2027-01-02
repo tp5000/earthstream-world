@@ -317,9 +317,9 @@ export function buildRoads(features,grid,options={}){
     }
     return batch;
   };
-  const shoulderPos=[],shoulderIdx=[],shoulderCol=[],wallPos=[],wallIdx=[],wallCol=[],railPos=[],railIdx=[],railCol=[];
-  let shoulderVertices=0,wallVertices=0,railVertices=0,segments=0,bridgeCount=0,wallSegments=0;
-  const stone=colourArray(0xaaa69b),shoulder=colourArray(0xb9aa8e),rail=colourArray(0x858981);
+  const railPos=[],railIdx=[],railCol=[];
+  let railVertices=0,segments=0,bridgeCount=0,wallSegments=0;
+  const rail=colourArray(0x858981);
   const dummy=new THREE.Object3D();
   const bridgeRecords=[],junctionSections=new Map();
   if(options.includeIntersections){
@@ -370,8 +370,6 @@ export function buildRoads(features,grid,options={}){
     const curvedPoints=roundRoadCorners(road.points,width,road.junctionPoints||[]);
     const path=sampleRoadPath(curvedPoints,grid,Math.min(ROAD_SAMPLE_STEP,2*grid.radius/(grid.width-1)));if(path.length<2)continue;
     const half=clampRoad(width*.5,.45,14);
-    const isPedestrianWay=["footway","path","bridleway","steps","cycleway","pedestrian"].includes(road.type);
-    const shoulderWidth=isBridge?0:(isPedestrianWay?0.12:clampRoad(half*.22,.25,1.35));
     const mappedLanes=roadLaneCount(tags,road.type,width);
     const roadBatch=getRoadBatch(surfaceClass,mappedLanes),crossSection=[-1,-.5,0,.5,1];
     // Existing mapped roads follow the authoritative DEM; a global grade clamp can bury
@@ -380,7 +378,7 @@ export function buildRoads(features,grid,options={}){
     const clearanceRaw=parseFloat(String(tags["bridge:clearance"]||""));
     const bridgeClearance=Number.isFinite(clearanceRaw)?clampRoad(clearanceRaw,2.5,8):3.5;
     const color=colourArray(0xffffff);
-    const start=roadBatch.vertices,shoulderStart=shoulderVertices,wallStart=wallVertices,railStart=railVertices;
+    const start=roadBatch.vertices,railStart=railVertices;
     let previousPierDistance=-Infinity,cumulative=0;
     for(let i=0;i<path.length;i++){
       const p=path[i],before=path[Math.max(0,i-1)],after=path[Math.min(path.length-1,i+1)];
@@ -390,18 +388,15 @@ export function buildRoads(features,grid,options={}){
       const centreGround=groundProfile[i];
       const lx=p.x+nx*half,lz=p.z+nz*half,rx=p.x-nx*half,rz=p.z-nz*half;
       const leftGround=surfaceHeight(lx,lz)-grid.base,rightGround=surfaceHeight(rx,rz)-grid.base;
-      // Limit carriageway crossfall and lift the deck just enough to avoid
-      // burying the uphill edge on a cross-slope. The shoulder then grades back
-      // into the actual DEM rather than twisting the road surface with it.
-      const crossfall=isBridge?0:clampRoad((leftGround-rightGround)/(2*half),-.055,.055);
-      const crossSlopeRise=Math.max(0,Math.max(leftGround,rightGround)-centreGround-half*.055+.04);
-      const baseY=isBridge?centreGround+bridgeClearance:centreGround+.35+crossSlopeRise;
-      const leftY=isBridge?baseY-half*.018:baseY+crossfall*half;
-      const rightY=isBridge?baseY+half*.018:baseY-crossfall*half;
+      // Ground roads follow the actual terrain height at each cross-section
+      // vertex. A thin lift prevents z-fighting without creating a raised crown.
+      const baseY=isBridge?centreGround+bridgeClearance:centreGround+.045;
+      const leftY=isBridge?baseY-half*.018:leftGround+.045;
+      const rightY=isBridge?baseY+half*.018:rightGround+.045;
       const cx=p.x,cz=p.z,longitudinal=cumulative/roadBatch.tileLength;
       for(const lateral of crossSection){
         const x=cx+nx*half*lateral,z=cz+nz*half*lateral;
-        const y=isBridge?baseY-half*.018*lateral:baseY+crossfall*half*lateral;
+        const y=isBridge?baseY-half*.018*lateral:surfaceHeight(x,z)-grid.base+.045;
         roadBatch.positions.push(x,y,z);
         pushColour(roadBatch.colours,color);
         roadBatch.uvs.push((lateral+1)*.5,longitudinal);
@@ -425,26 +420,6 @@ export function buildRoads(features,grid,options={}){
         if(cumulative-previousPierDistance>=24&&i>0){
           const ground=sampleTerrainSurface(grid,p.x,p.z)-grid.base,pierHeight=baseY-ground;
           if(pierHeight>2&&pierHeight<32){bridgeRecords.push({x:p.x,z:p.z,y:ground+ pierHeight*.5,h:pierHeight});previousPierDistance=cumulative;}
-        }
-      }else{
-        const leftOuterX=p.x+nx*(half+shoulderWidth),leftOuterZ=p.z+nz*(half+shoulderWidth);
-        const rightOuterX=p.x-nx*(half+shoulderWidth),rightOuterZ=p.z-nz*(half+shoulderWidth);
-        const leftOuterGround=surfaceHeight(leftOuterX,leftOuterZ)-grid.base,rightOuterGround=surfaceHeight(rightOuterX,rightOuterZ)-grid.base;
-        const leftBlend=leftOuterGround+.10,rightBlend=rightOuterGround+.10;
-        shoulderPos.push(lx,leftY,lz,leftOuterX,leftBlend,leftOuterZ,rx,rightY,rz,rightOuterX,rightBlend,rightOuterZ);
-        for(let k=0;k<4;k++)pushColour(shoulderCol,shoulder);
-        // Real cut/fill faces are only emitted where the road edge and shoulder
-        // meet a meaningful terrain step; tiny decorative strips are omitted.
-        const leftWallTop=Math.max(leftY,leftOuterGround)+.08,leftWallBottom=Math.min(leftY,leftOuterGround);
-        const rightWallTop=Math.max(rightY,rightOuterGround)+.08,rightWallBottom=Math.min(rightY,rightOuterGround);
-        wallPos.push(leftOuterX,leftWallTop,leftOuterZ,leftOuterX,leftWallBottom,leftOuterZ,rightOuterX,rightWallTop,rightOuterZ,rightOuterX,rightWallBottom,rightOuterZ);
-        for(let k=0;k<4;k++)pushColour(wallCol,stone);
-        if(i>0){
-          const a=shoulderStart+(i-1)*4,b=a+1,c=a+2,d=a+3,e=shoulderStart+i*4,f=e+1,g=e+2,h=e+3;
-          shoulderIdx.push(a,e,b,e,f,b,c,d,g,d,h,g);
-          const wa=wallStart+(i-1)*4,wb=wa+1,wc=wa+2,wd=wa+3,we=wallStart+i*4,wf=we+1,wg=we+2,wh=we+3;
-          if(Math.abs(leftY-leftOuterGround)>1.05&&Math.abs(leftY-leftOuterGround)<18){wallIdx.push(wa,wb,we,wb,wf,we);wallSegments++;}
-          if(Math.abs(rightY-rightOuterGround)>1.05&&Math.abs(rightY-rightOuterGround)<18){wallIdx.push(wc,wg,wd,wg,wh,wd);wallSegments++;}
         }
       }
     }
@@ -470,11 +445,11 @@ export function buildRoads(features,grid,options={}){
       intersectionBatches.set(surfaceClass,batch);
     }
     const base=batch.positions.length/3;
-    batch.positions.push(junction.x,sampleTerrainSurface(grid,junction.x,junction.z)-grid.base+.355,junction.z);
+    batch.positions.push(junction.x,sampleTerrainSurface(grid,junction.x,junction.z)-grid.base+.065,junction.z);
     pushColour(batch.colours,[1,1,1]);
     batch.uvs.push(junction.x/18,junction.z/18);
     for(const point of outline){
-      batch.positions.push(point.x,sampleTerrainSurface(grid,point.x,point.z)-grid.base+.355,point.z);
+      batch.positions.push(point.x,sampleTerrainSurface(grid,point.x,point.z)-grid.base+.065,point.z);
       pushColour(batch.colours,[1,1,1]);
       batch.uvs.push(point.x/18,point.z/18);
     }
@@ -483,18 +458,6 @@ export function buildRoads(features,grid,options={}){
       batch.indices.push(base,current,next);
     }
     intersectionCount++;
-  }
-  for(const [surfaceClass,batch] of intersectionBatches){
-    if(!batch.indices.length)continue;
-    if(surfaceClass==="asphalt"){
-      const junctionTexture=roadReferenceTexture(1,false,baseAsphalt);
-      addRoadMesh(group,batch.positions,batch.indices,batch.colours,"road-intersection-hubs",{roughness:.98},null,batch.uvs,junctionTexture);
-    }else{
-      const textureName=ROAD_SURFACE_MAP[surfaceClass]||"roadGravel";
-      addRoadMesh(group,batch.positions,batch.indices,batch.colours,"road-intersection-hubs-"+surfaceClass,{roughness:1},{
-        name:textureName,repeat:ROAD_SURFACE_SCALE[surfaceClass]||.3,strength:.86,projection:"xz"
-      },batch.uvs);
-    }
   }
   const laneStats={local:0,single:0,double:0};
   for(const [name,batch] of roadBatches){
@@ -513,9 +476,19 @@ export function buildRoads(features,grid,options={}){
       if(mesh){mesh.userData.roadSurface=batch.surfaceClass;mesh.userData.laneClass="unmarked";laneStats[name]=batch.segments;}
     }
   }
-  addRoadMesh(group,shoulderPos,shoulderIdx,shoulderCol,"road-shoulders",{roughness:1},{name:"path",repeat:.24,strength:.56,projection:"xz"});
+  for(const [surfaceClass,batch] of intersectionBatches){
+    if(!batch.indices.length)continue;
+    if(surfaceClass==="asphalt"){
+      const junctionTexture=roadReferenceTexture(1,false,baseAsphalt);
+      addRoadMesh(group,batch.positions,batch.indices,batch.colours,"road-intersection-hubs",{roughness:.98},null,batch.uvs,junctionTexture);
+    }else{
+      const textureName=ROAD_SURFACE_MAP[surfaceClass]||"roadGravel";
+      addRoadMesh(group,batch.positions,batch.indices,batch.colours,"road-intersection-hubs-"+surfaceClass,{roughness:1},{
+        name:textureName,repeat:ROAD_SURFACE_SCALE[surfaceClass]||.3,strength:.86,projection:"xz"
+      },batch.uvs);
+    }
+  }
   const closeDetails=new THREE.Group();closeDetails.name="road-close-details";closeDetails.visible=false;
-  addRoadMesh(closeDetails,wallPos,wallIdx,wallCol,"cut-fill-retaining-faces",{roughness:1},{name:"rock",repeat:.22,strength:.52});
   addRoadMesh(closeDetails,railPos,railIdx,railCol,"bridge-parapets",{roughness:.9});
   if(bridgeRecords.length){
     const geometry=new THREE.BoxGeometry(1.4,1,1.4),material=new THREE.MeshStandardMaterial({color:0x77766e,roughness:1});
