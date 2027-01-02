@@ -186,7 +186,7 @@ export async function loadSurfaceTextures(renderer){
         const sourceWidth=source.naturalWidth||source.width,sourceHeight=source.naturalHeight||source.height;
         if(sourceWidth!==tileSize||sourceHeight!==tileSize){
           console.warn(label+" rejected a non-native Poly Haven texture size:",name,sourceWidth+"x"+sourceHeight);
-          continue;
+          return;
         }
         try{context.drawImage(source,x,y);}
         catch(error){console.warn(label+" atlas fallback:",name,error?.message||error);}
