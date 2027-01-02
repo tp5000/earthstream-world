@@ -425,7 +425,7 @@ export function buildRoads(features,grid,options={}){
     }
     roadBatch.vertices+=path.length*crossSection.length;
     if(isBridge){railVertices+=path.length*4;bridgeCount++;}
-    else{shoulderVertices+=path.length*4;wallVertices+=path.length*4;}
+
   }
   const baseAsphalt=getSurfaceTexture("asphalt");
   // Build actual T/plus-shaped junction pads from the connected OSM arms.
