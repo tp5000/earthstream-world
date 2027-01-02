@@ -9,7 +9,7 @@ const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
 ));
 const TERRAIN_SUBDIVISIONS=TERRAIN_LOW_POWER?2:3;
 const ROAD_SAMPLE_STEP=COARSE_POINTER?6:4;
-const roadWidths={motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,service:3.2,living_street:3.5,track:2.8,footway:1.3,path:1.1,cycleway:1.6,steps:1.2};
+const roadWidths={motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,service:3.2,living_street:3.5,track:2.8,footway:1.3,path:1.1,cycleway:1.6,steps:1.2,pedestrian:3.5};
 const roadDetailCache=new Map();
 function roadDetailTexture(source,key){
   if(!source?.image)return null;
@@ -237,7 +237,7 @@ function roadWidthMeters(tags={},type=""){
   if(Number.isFinite(raw)&&raw>.55&&raw<40)return raw;
   const kind=String(type||tags.highway||"").toLowerCase();
   const base=roadWidths[kind]||3;
-  if(["footway","path","bridleway","steps","cycleway"].includes(kind))return base;
+  if(["footway","path","bridleway","steps","cycleway","pedestrian"].includes(kind))return base;
   const lanes=roadLaneCount(tags,kind,base);
   const laneWidth=["motorway","trunk"].includes(kind)?3.5:2.95;
   return Math.max(base,lanes*laneWidth+(lanes>1?0.6:0));
@@ -351,7 +351,7 @@ export function buildRoads(features,grid,options={}){
     const curvedPoints=roundRoadCorners(road.points,width,road.junctionPoints||[]);
     const path=sampleRoadPath(curvedPoints,grid,Math.min(ROAD_SAMPLE_STEP,2*grid.radius/(grid.width-1)));if(path.length<2)continue;
     const half=clampRoad(width*.5,.45,14);
-    const isPedestrianWay=["footway","path","bridleway","steps","cycleway"].includes(road.type);
+    const isPedestrianWay=["footway","path","bridleway","steps","cycleway","pedestrian"].includes(road.type);
     const shoulderWidth=isBridge?0:(isPedestrianWay?0.12:clampRoad(half*.22,.25,1.35));
     const mappedLanes=roadLaneCount(tags,road.type,width);
     const roadBatch=getRoadBatch(surfaceClass,mappedLanes),crossSection=[-1,-.5,0,.5,1];
