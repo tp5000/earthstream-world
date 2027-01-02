@@ -272,7 +272,7 @@ function addRoadMesh(group,positions,indices,colours,name,materialOptions,surfac
   const roadRoughness=isAsphalt?roadDetailTexture(getSurfaceTexture("asphaltRoughness"),"asphalt-roughness"):null;
   const material=new THREE.MeshStandardMaterial({
     vertexColors:true,roughness:.95,side:THREE.DoubleSide,map,
-    ...(isPavedRoad?{normalMap:roadNormal,roughnessMap:roadRoughness,normalScale:new THREE.Vector2(.24,.24)}:{}),
+    ...(isAsphalt?{normalMap:roadNormal,roughnessMap:roadRoughness,normalScale:new THREE.Vector2(.24,.24)}:{}),
     ...materialOptions
   });
   if(surface)applyWorldSurface(material,surface.name,{repeat:surface.repeat??.125,strength:surface.strength??.56,projection:surface.projection??"triplanar"});
