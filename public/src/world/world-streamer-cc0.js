@@ -3,7 +3,7 @@ import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=8";
 import {buildElevationGrid} from "./elevation.js?v=10";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=5";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=6";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
 import {WorldScheduler} from "./world-scheduler.js";
