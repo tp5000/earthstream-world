@@ -234,7 +234,7 @@ function roadWidthMeters(tags={},type=""){
   const base=roadWidths[kind]||3;
   if(["footway","path","bridleway","steps","cycleway"].includes(kind))return base;
   const lanes=roadLaneCount(tags,kind,base);
-  const laneWidth=["motorway","trunk"].includes(kind)?3.5:3.05;
+  const laneWidth=["motorway","trunk"].includes(kind)?3.5:2.95;
   return Math.max(base,lanes*laneWidth+(lanes>1?0.6:0));
 }
 function constrainedRoadProfile(path,grid,type){
@@ -363,12 +363,15 @@ export function buildRoads(features,grid,options={}){
       let dx=after.x-before.x,dz=after.z-before.z,len=Math.hypot(dx,dz);if(len<.01)len=1;
       const nx=-dz/len,nz=dx/len;
       if(i>0)cumulative+=Math.hypot(p.x-path[i-1].x,p.z-path[i-1].z);
-      const baseY=groundProfile[i]+(isBridge?bridgeClearance:.35);
+      const centreGround=groundProfile[i];
       const lx=p.x+nx*half,lz=p.z+nz*half,rx=p.x-nx*half,rz=p.z-nz*half;
       const leftGround=surfaceHeight(lx,lz)-grid.base,rightGround=surfaceHeight(rx,rz)-grid.base;
-      // A small capped crossfall preserves drainage without letting a steep
-      // hillside roll the entire carriageway onto its side.
+      // Limit carriageway crossfall and lift the deck just enough to avoid
+      // burying the uphill edge on a cross-slope. The shoulder then grades back
+      // into the actual DEM rather than twisting the road surface with it.
       const crossfall=isBridge?0:clampRoad((leftGround-rightGround)/(2*half),-.055,.055);
+      const crossSlopeRise=Math.max(0,Math.max(leftGround,rightGround)-centreGround-half*.055+.04);
+      const baseY=isBridge?centreGround+bridgeClearance:centreGround+.35+crossSlopeRise;
       const leftY=isBridge?baseY-half*.018:baseY+crossfall*half;
       const rightY=isBridge?baseY+half*.018:baseY-crossfall*half;
       const cx=p.x,cz=p.z,longitudinal=cumulative/roadBatch.tileLength;
@@ -402,18 +405,22 @@ export function buildRoads(features,grid,options={}){
       }else{
         const leftOuterX=p.x+nx*(half+shoulderWidth),leftOuterZ=p.z+nz*(half+shoulderWidth);
         const rightOuterX=p.x-nx*(half+shoulderWidth),rightOuterZ=p.z-nz*(half+shoulderWidth);
-        const leftGround=surfaceHeight(leftOuterX,leftOuterZ)-grid.base,rightGround=surfaceHeight(rightOuterX,rightOuterZ)-grid.base;
-        const leftBlend=leftGround+.11,rightBlend=rightGround+.11;
+        const leftOuterGround=surfaceHeight(leftOuterX,leftOuterZ)-grid.base,rightOuterGround=surfaceHeight(rightOuterX,rightOuterZ)-grid.base;
+        const leftBlend=leftOuterGround+.10,rightBlend=rightOuterGround+.10;
         shoulderPos.push(lx,leftY,lz,leftOuterX,leftBlend,leftOuterZ,rx,rightY,rz,rightOuterX,rightBlend,rightOuterZ);
         for(let k=0;k<4;k++)pushColour(shoulderCol,shoulder);
-        wallPos.push(leftOuterX,leftBlend,leftOuterZ,leftOuterX,leftGround,leftOuterZ,rightOuterX,rightBlend,rightOuterZ,rightOuterX,rightGround,rightOuterZ);
+        // Real cut/fill faces are only emitted where the road edge and shoulder
+        // meet a meaningful terrain step; tiny decorative strips are omitted.
+        const leftWallTop=Math.max(leftY,leftOuterGround)+.08,leftWallBottom=Math.min(leftY,leftOuterGround);
+        const rightWallTop=Math.max(rightY,rightOuterGround)+.08,rightWallBottom=Math.min(rightY,rightOuterGround);
+        wallPos.push(leftOuterX,leftWallTop,leftOuterZ,leftOuterX,leftWallBottom,leftOuterZ,rightOuterX,rightWallTop,rightOuterZ,rightOuterX,rightWallBottom,rightOuterZ);
         for(let k=0;k<4;k++)pushColour(wallCol,stone);
         if(i>0){
           const a=shoulderStart+(i-1)*4,b=a+1,c=a+2,d=a+3,e=shoulderStart+i*4,f=e+1,g=e+2,h=e+3;
           shoulderIdx.push(a,e,b,e,f,b,c,d,g,d,h,g);
           const wa=wallStart+(i-1)*4,wb=wa+1,wc=wa+2,wd=wa+3,we=wallStart+i*4,wf=we+1,wg=we+2,wh=we+3;
-          if(Math.abs(leftGround-leftBlend)>.12&&Math.abs(leftGround-leftBlend)<12){wallIdx.push(wa,wb,we,wb,wf,we);wallSegments++;}
-          if(Math.abs(rightGround-rightBlend)>.12&&Math.abs(rightGround-rightBlend)<12){wallIdx.push(wc,wg,wd,wg,wh,wd);wallSegments++;}
+          if(Math.abs(leftY-leftOuterGround)>1.05&&Math.abs(leftY-leftOuterGround)<18){wallIdx.push(wa,wb,we,wb,wf,we);wallSegments++;}
+          if(Math.abs(rightY-rightOuterGround)>1.05&&Math.abs(rightY-rightOuterGround)<18){wallIdx.push(wc,wg,wd,wg,wh,wd);wallSegments++;}
         }
       }
     }
