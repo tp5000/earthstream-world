@@ -574,7 +574,7 @@ async function sentinelCog(request) {
 }
 
 
-const GITHUB_MODULE_COMMIT="02084b3247aa9293da02170a1e535ebca058503f";
+const GITHUB_MODULE_COMMIT="2ab296842a0a103c237a423f76347887ff0db98c";
 const GITHUB_MODULE_PATHS=new Set([
   "/src/main.js",
   "/src/world/world-streamer-cc0.js",
