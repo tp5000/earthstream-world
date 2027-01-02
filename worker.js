@@ -1,4 +1,4 @@
-// EarthStream world-data pipeline bundle 2027-01-02: OSM + Microsoft footprints + Copernicus DEM.
+// EarthStream world-data pipeline bundle 2027-01-02: OSM + size-bounded Microsoft footprints + Copernicus DEM.
 
 const MICROSOFT_BUILDINGS_RELEASE = "2026-11-12";
 const MICROSOFT_BUILDINGS_INDEX = "https://bfppub.blob.core.windows.net/%24web/" +
