@@ -8,7 +8,10 @@ let geotiffModuleTask=null;
 async function getGeoTiffLibrary(){
   if(!geotiffModuleTask){
     geotiffModuleTask=import("https://cdn.jsdelivr.net/npm/geotiff@2.1.3/+esm")
-      .then(module=>module.default||module)
+      .then(module=>{
+        const preferred=module.default||module;
+        return typeof preferred.fromUrl==="function"?preferred:module;
+      })
       .catch(error=>{geotiffModuleTask=null;throw error;});
   }
   return geotiffModuleTask;
@@ -80,7 +83,8 @@ async function fillCopernicusHeights(origin,radius,segments,width,heights,onProg
     if(right<=left||bottom<=top)throw new Error("Copernicus DEM sampling window is empty.");
     const raster=await tile.image.readRasters({window:[left,top,right,bottom]});
     const band=Array.isArray(raster)?raster[0]:raster;
-    const nodata=Number(tile.image.getGDALNoData?.());
+    const nodataRaw=tile.image.getGDALNoData?.();
+    const nodata=nodataRaw===null||nodataRaw===undefined?NaN:Number(nodataRaw);
     const sample=(x,y)=>{
       let total=0,totalWeight=0;
       const cx=Math.floor(x),cy=Math.floor(y);
