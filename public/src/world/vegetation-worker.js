@@ -43,7 +43,10 @@ self.onmessage=event=>{
     const boreal=absLatitude>=50,polar=absLatitude>=66;
     const alpineLimit=polar?850:boreal?1550:tropical?3400:subtropical?3600:2850;
     const highAlpine=Number.isFinite(altitude)&&altitude>alpineLimit;
-    const hotAridBelt=absLatitude>=15&&absLatitude<=48&&(!Number.isFinite(altitude)||altitude<2600);
+    const hotAridBelt=absLatitude>=15&&absLatitude<=48;
+    // Dry savanna/desert palettes belong mainly to warm lowlands. Higher
+    // subtropical terrain (e.g. Himalayan foothills) uses meadow/scrub/steppe.
+    const dryLowland=hotAridBelt&&Number.isFinite(altitude)&&altitude<900;
     const snowLine=5850-Math.max(0,absLatitude-15)*68;
     const {
       tree,mangrove,shrub,grass,crop,built,bare,wet,snow,water,moss
@@ -59,21 +62,21 @@ self.onmessage=event=>{
     }
     if(shrub){
       if(highAlpine)return 13;
-      if(tropical||subtropical)return 4;
+      if(dryLowland)return 4;
       if(polar)return 13;
       return 14;
     }
     if(grass){
       if(highAlpine)return 13;
       if(polar)return 13;
-      if(tropical||subtropical)return 4;
+      if(dryLowland)return 4;
       return 3;
     }
     if(crop)return 9;
     if(built)return 10;
     if(bare){
       if(highAlpine)return 15;
-      if(tropical||subtropical)return 5;
+      if(dryLowland)return 5;
       return 12;
     }
     if(moss)return tropical?0:1;
