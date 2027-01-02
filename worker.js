@@ -588,7 +588,7 @@ async function serveUpdatedIndex(request,env){
   const asset=await env.ASSETS.fetch(request);
   if(!asset.ok)return asset;
   let html=await asset.text();
-  html=html.replace(/main\\.js\\?v=[^"'\\s]+/,"main.js?v="+GITHUB_MODULE_COMMIT.slice(0,12));
+  html=html.replace(/main\.js\?v=[^"'\s]+/,"main.js?v="+GITHUB_MODULE_COMMIT.slice(0,12));
   const headers=new Headers(asset.headers);
   headers.set("Content-Type","text/html; charset=utf-8");
   headers.set("Cache-Control","no-store");
@@ -645,7 +645,9 @@ export default {
       const res={status(code){status=code;return this;},json(data){return json(data,status);}};
       return osmRegion({query:Object.fromEntries(url.searchParams.entries())},res);
     }
-    const updatedIndex=await serveUpdatedIndex(request,env);\n    if(updatedIndex)return updatedIndex;\n    const githubModule=await serveGitHubModule(request);
+    const updatedIndex=await serveUpdatedIndex(request,env);
+    if(updatedIndex)return updatedIndex;
+    const githubModule=await serveGitHubModule(request);
     if(githubModule)return githubModule;
     if(!env.ASSETS) return new Response("Static asset binding is missing.",{status:500});
     const assetResponse=await env.ASSETS.fetch(request);
