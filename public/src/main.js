@@ -551,7 +551,11 @@ async function bootEarthstream(){
   const beginSurfaceTextures=()=>{
     loadSurfaceTextures(renderer,info=>{
       const refreshed=worldStreamer.refreshVisibleTerrainMaterials();
-      console.info("EarthStream terrain surface update:",info.stage,info.loaded+"/"+info.total,"2K biome maps; sectors refreshed:",refreshed);
+      if(info.roadsReady){
+        const roadTextures=worldStreamer.refreshRoadSurfaceTextures();
+        console.info("EarthStream Poly Haven asphalt ready; cached road textures refreshed:",roadTextures);
+      }
+      console.info("EarthStream terrain surface update:",info.stage,info.loaded+"/"+info.total,"native biome maps; sectors refreshed:",refreshed);
     }).then(()=>{
       const terrainCount=worldStreamer.refreshVisibleTerrainMaterials();
       const infrastructureCount=worldStreamer.refreshVisibleInfrastructureMaterials();
