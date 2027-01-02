@@ -574,12 +574,13 @@ async function sentinelCog(request) {
 }
 
 
-const GITHUB_MODULE_COMMIT="098b860836974bd14e150bf6cc997fbde72c761d";
+const GITHUB_MODULE_COMMIT="4668d607a4c24f65eeeffac3fa9947e267b341f6";
 const GITHUB_MODULE_PATHS=new Set([
   "/src/main.js",
   "/src/world/world-streamer-cc0.js",
   "/src/world/mesh-builders-cc0.js",
-  "/src/world/surface-materials-natural.js"
+  "/src/world/surface-materials-natural.js",
+  "/src/world/road-reference-textures.js"
 ]);
 
 async function serveUpdatedIndex(request,env){
