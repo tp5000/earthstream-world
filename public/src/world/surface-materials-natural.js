@@ -11,10 +11,12 @@ const LOW_POWER_TEXTURE_DEVICE=(()=>{
   const saveData=typeof navigator!=="undefined"&&!!navigator.connection?.saveData;
   return coarse||(memory>0&&memory<=8)||(threads>0&&threads<=8)||saveData;
 })();
+const TERRAIN_TEXTURE_RESOLUTION=LOW_POWER_TEXTURE_DEVICE?"1k":"2k";
+const TERRAIN_ATLAS_TILE_SIZE=LOW_POWER_TEXTURE_DEVICE?1024:2048;
 const phTerrainDiffuse=id=>{
-  // Always use the original Poly Haven 2K source file. Device profiles may
-  // limit concurrency and anisotropy, but never substitute a smaller asset.
-  const resolution="2k";
+  // Mobile uses the native Poly Haven 1K asset to stay within phone GPU memory.
+  // Desktop keeps the original native 2K source files.
+  const resolution=TERRAIN_TEXTURE_RESOLUTION;
   return "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/"+resolution+"/"+id+"/"+id+"_diff_"+resolution+".jpg";
 };
 const FILES={
@@ -148,7 +150,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
   surfaceLoadTask=(async()=>{
     const loader=new THREE.TextureLoader();
     const lowPower=LOW_POWER_TEXTURE_DEVICE;
-    const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,8);
+    const maxAnisotropy=Math.min(renderer?.capabilities?.getMaxAnisotropy?.()||2,lowPower?2:8);
     const terrainTiles=[
       ["terrainRainforest","#4f5542"],["terrainTemperateForest","#615746"],
       ["terrainBorealForest","#625b4a"],["terrainMeadow","#71845a"],
@@ -197,7 +199,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
       return Object.fromEntries(results);
     };
     const makeAtlas=(tiles,group)=>{
-      const tileSize=2048,columns=2,rows=2;
+      const tileSize=TERRAIN_ATLAS_TILE_SIZE,columns=2,rows=2;
       const canvas=document.createElement("canvas");
       canvas.width=tileSize*columns;canvas.height=tileSize*rows;
       const context=canvas.getContext("2d",{alpha:false});
@@ -236,7 +238,7 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
       const previous=textures.terrainAtlases||[];
       const next=[];
       for(let group=0;group<4;group++)next.push(makeAtlas(terrainTiles.slice(group*4,group*4+4),group));
-      // All four 2K-per-tile atlases must contain actual downloaded images.
+      // All four native-resolution atlases must contain actual downloaded images.
       // Keep any previous working set instead of replacing it with blank colour swatches.
       if(next.some(atlas=>!atlas)){
         for(const atlas of next)atlas?.dispose();
@@ -249,9 +251,9 @@ export function loadSurfaceTextures(renderer,onTerrainReady=()=>{}){
       for(const atlas of previous)atlas?.dispose();
     };
 
-    // One genuine 2K Poly Haven ground image is enough to ensure terrain is
-    // textured immediately. Other biome images then replace the temporary
-    // repeated ground atlases as they arrive.
+    // One genuine Poly Haven ground image is enough to ensure terrain is
+    // textured immediately. Mobile loads 1K; desktop retains native 2K.
+    // Other biome images replace the temporary ground atlases progressively.
     const first=await loadGroup([["terrainMeadow",FILES.terrainMeadow]]);
     Object.assign(textures,first);
     rebuildTerrainAtlases("fallback-2k");
