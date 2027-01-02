@@ -214,6 +214,14 @@ export class WorldStreamer{
     await this.loadChunk(centre,180);
     if(!this.isWorldBaseReady()||!centre.data)return null;
     this.renderChunk(centre);
+    // Attach the central terrain mesh before the UI reports the world online.
+    // This avoids an "online" empty-sky state while the first render job waits
+    // for the normal animation-loop queue.
+    this.processRenderQueue();
+    const terrainReady=centre.placements.terrain?.children.some(object=>
+      object.isMesh&&object.name==="real-elevation-terrain"
+    );
+    if(!terrainReady)throw new Error("The first terrain mesh could not be created. Check the elevation data and terrain renderer.");
     this.update(0,0,true);
     this.syncPlayerWorld();
     return {chunk:centre,grid:this.playerGrid,anchor:this.anchor};
