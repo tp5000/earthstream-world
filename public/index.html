@@ -139,5 +139,55 @@
   <div id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="./src/main.js?v=20270102-12"></script>
+  <script>
+  (() => {
+    const byId = id => document.getElementById(id);
+    const modal = byId("fullMapModal");
+    const showToast = message => {
+      const node = byId("toast");
+      if (!node) return;
+      node.textContent = message;
+      node.classList.add("show");
+    };
+    byId("openMapButton")?.addEventListener("click", () => {
+      if (modal) modal.hidden = false;
+      if (!window.__earthstreamWorldReady) {
+        const canvas = byId("fullMap");
+        const ctx = canvas?.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#14251b";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.textAlign = "center";
+          ctx.fillStyle = "#e6efdd";
+          ctx.font = "700 25px sans-serif";
+          ctx.fillText("CONNECTING TO THE WORLD", canvas.width / 2, canvas.height / 2 - 8);
+          ctx.font = "16px sans-serif";
+          ctx.fillStyle = "#a9b99e";
+          ctx.fillText("Map data appears here once the first area is ready.", canvas.width / 2, canvas.height / 2 + 28);
+        }
+      }
+    });
+    byId("closeMapButton")?.addEventListener("click", () => {
+      if (modal) modal.hidden = true;
+    });
+    const report = message => {
+      const state = byId("engineState"), pill = byId("statusPill");
+      if (state) state.textContent = "ENGINE ERROR";
+      if (pill) pill.textContent = "ERROR";
+      showToast(message);
+    };
+    window.addEventListener("error", event => {
+      if (event.target === window) report(event.message || event.error?.message || "A JavaScript error stopped the game.");
+    });
+    window.addEventListener("unhandledrejection", event => {
+      report("World startup error: " + String(event.reason?.message || event.reason || "unknown error").slice(0, 140));
+    });
+    const mainScript = document.querySelector('script[type="module"][src*="main.js"]');
+    mainScript?.addEventListener("error", () => report("The game module failed to load. Check the latest deployment or browser network error."));
+    setTimeout(() => {
+      if (!window.__earthstreamMainStarted) report("Game code did not start. A JavaScript module failed before initialization.");
+    }, 12000);
+  })();
+  </script>
 </body>
 </html>
