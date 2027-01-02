@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=15";
+import {getSurfaceTexture,applyTerrainSurfaces,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=15";
 import {roadLaneCount,roadReferenceTexture,refreshRoadReferenceTextures} from "./road-reference-textures.js?v=8";
 const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
 const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
@@ -271,9 +271,24 @@ function constrainedRoadProfile(path,grid,type){
 }
 function addRoadMesh(group,positions,indices,colours,name,materialOptions,surface=null,customUvs=null,textureOverride=null){
   if(!indices.length)return null;
-  const baseTexture=textureOverride||(surface?getSurfaceTexture(surface.name):null);
-  const map=surface?null:(baseTexture?.userData?.earthstreamShared?baseTexture:(baseTexture?.clone()||null));
-  if(map){map.wrapS=THREE.RepeatWrapping;map.wrapT=THREE.RepeatWrapping;map.repeat.set(1,1);map.needsUpdate=true;}
+  const requestedTexture=textureOverride||(surface?getSurfaceTexture(surface.name):null);
+  // Road and footpath albedo use the standard Three.js map pipeline. This
+  // avoids a custom fragment-shader path that could leave surfaces as flat
+  // vertex-colour gradients on some mobile WebGL drivers.
+  const fallbackTexture=surface
+    ?getSurfaceTexture(surface.name==="rock"?"roadGravel":"path")
+    :null;
+  const sourceTexture=requestedTexture?.image?requestedTexture:(fallbackTexture?.image?fallbackTexture:null);
+  const sharedTexture=!!(textureOverride&&textureOverride.userData?.earthstreamShared);
+  const map=sharedTexture?textureOverride:(sourceTexture?.clone?.()||null);
+  if(map){
+    map.wrapS=THREE.RepeatWrapping;map.wrapT=THREE.RepeatWrapping;
+    map.repeat.set(1,1);map.colorSpace=THREE.SRGBColorSpace;
+    if(!sharedTexture)map.userData={...(map.userData||{}),earthstreamShared:false};
+    map.needsUpdate=true;
+  }else if(surface){
+    console.warn("EarthStream road surface image unavailable:",surface.name);
+  }
   const surfaceBatch=name.startsWith("road-surfaces-")?name.slice("road-surfaces-".length):"";
   const isAsphalt=name==="road-intersection-hubs"||surfaceBatch.startsWith("asphalt");
   const roadNormal=isAsphalt?roadDetailTexture(getSurfaceTexture("asphaltNormal"),"asphalt-normal"):null;
@@ -283,8 +298,11 @@ function addRoadMesh(group,positions,indices,colours,name,materialOptions,surfac
     ...(isAsphalt?{normalMap:roadNormal,roughnessMap:roadRoughness,normalScale:new THREE.Vector2(.24,.24)}:{}),
     ...materialOptions
   });
-  if(surface)applyWorldSurface(material,surface.name,{repeat:surface.repeat??.125,strength:surface.strength??.56,projection:surface.projection??"triplanar"});
-  const mesh=meshFrom(positions,indices,colours,material,surface?.repeat??0,customUvs);mesh.name=name;group.add(mesh);return mesh;
+  const mesh=meshFrom(positions,indices,colours,material,surface?.repeat??0,customUvs);
+  mesh.name=name;
+  if(surface)mesh.userData.earthSurfaceTexture=surface.name;
+  if(map)mesh.userData.earthTextureLoaded=true;
+  group.add(mesh);return mesh;
 }
 export function refreshRoadSurfaceTextures(){
   return refreshRoadReferenceTextures(getSurfaceTexture("asphalt"));
@@ -1346,7 +1364,7 @@ export function buildBuildings(features,grid,roadFeatures=[],options={}){
               const lx=p.x+nx*width,lz=p.z+nz*width,rx=p.x-nx*width,rz=p.z-nz*width;
               const ly=buildingSurfaceHeight(grid,lx,lz)-grid.base+.28,ry=buildingSurfaceHeight(grid,rx,rz)-grid.base+.28;
               accessPos.push(lx,ly,lz,rx,ry,rz);
-              pushColour(accessCol,[.49,.47,.40]);pushColour(accessCol,[.49,.47,.40]);
+              pushColour(accessCol,[1,1,1]);pushColour(accessCol,[1,1,1]);
               if(sample>0){
                 const a=base+(sample-1)*2,b=a+1,c=base+sample*2,d=c+1;
                 accessIdx.push(a,c,b,b,c,d);
