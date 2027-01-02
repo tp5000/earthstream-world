@@ -574,13 +574,28 @@ async function sentinelCog(request) {
 }
 
 
-const GITHUB_MODULE_COMMIT="c91bef27ef92640c87ae3c18c62b252324f7a87c";
+const GITHUB_MODULE_COMMIT="ea6fa99d963c8c8216dab493e57d4d709aa775de";
 const GITHUB_MODULE_PATHS=new Set([
   "/src/main.js",
   "/src/world/world-streamer-cc0.js",
   "/src/world/mesh-builders-cc0.js",
   "/src/world/surface-materials-natural.js"
 ]);
+
+async function serveUpdatedIndex(request,env){
+  const url=new URL(request.url);
+  if(request.method!=="GET"||(url.pathname!=="/"&&url.pathname!=="/index.html"))return null;
+  const asset=await env.ASSETS.fetch(request);
+  if(!asset.ok)return asset;
+  let html=await asset.text();
+  html=html.replace(/main\\.js\\?v=[^"'\\s]+/,"main.js?v="+GITHUB_MODULE_COMMIT.slice(0,12));
+  const headers=new Headers(asset.headers);
+  headers.set("Content-Type","text/html; charset=utf-8");
+  headers.set("Cache-Control","no-store");
+  headers.set("X-Content-Type-Options","nosniff");
+  return new Response(html,{status:asset.status,statusText:asset.statusText,headers});
+}
+
 async function serveGitHubModule(request){
   const url=new URL(request.url);
   if(request.method!=="GET"||!GITHUB_MODULE_PATHS.has(url.pathname))return null;
@@ -590,7 +605,7 @@ async function serveGitHubModule(request){
     if(!upstream.ok)return json({error:"Updated game module unavailable.",path:url.pathname,status:upstream.status},502);
     const headers=new Headers(upstream.headers);
     headers.set("Content-Type","text/javascript; charset=utf-8");
-    headers.set("Cache-Control","public, max-age=300");
+    headers.set("Cache-Control","no-store");
     headers.set("X-Content-Type-Options","nosniff");
     headers.set("X-EarthStream-Module-Commit",GITHUB_MODULE_COMMIT);
     return new Response(upstream.body,{status:200,headers});
@@ -630,7 +645,7 @@ export default {
       const res={status(code){status=code;return this;},json(data){return json(data,status);}};
       return osmRegion({query:Object.fromEntries(url.searchParams.entries())},res);
     }
-    const githubModule=await serveGitHubModule(request);
+    const updatedIndex=await serveUpdatedIndex(request,env);\n    if(updatedIndex)return updatedIndex;\n    const githubModule=await serveGitHubModule(request);
     if(githubModule)return githubModule;
     if(!env.ASSETS) return new Response("Static asset binding is missing.",{status:500});
     const assetResponse=await env.ASSETS.fetch(request);
