@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=15";
-import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=6";
+import {roadLaneCount,roadReferenceTexture,refreshRoadReferenceTextures} from "./road-reference-textures.js?v=7";
 const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
 const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
   ((Number(navigator.deviceMemory)||0)>0&&(Number(navigator.deviceMemory)||0)<=8)||
@@ -285,6 +285,9 @@ function addRoadMesh(group,positions,indices,colours,name,materialOptions,surfac
   });
   if(surface)applyWorldSurface(material,surface.name,{repeat:surface.repeat??.125,strength:surface.strength??.56,projection:surface.projection??"triplanar"});
   const mesh=meshFrom(positions,indices,colours,material,surface?.repeat??0,customUvs);mesh.name=name;group.add(mesh);return mesh;
+}
+export function refreshRoadSurfaceTextures(){
+  return refreshRoadReferenceTextures(getSurfaceTexture("asphalt"));
 }
 export function buildRoads(features,grid,options={}){
   // Road vertices follow the exact triangles visible beneath them, including
