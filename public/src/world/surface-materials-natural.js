@@ -1,9 +1,5 @@
 import * as THREE from "three";
 
-const PH="https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/";
-const phDiffuse=id=>PH+id+"/"+id+"_diff_2k.jpg";
-const phNormal=id=>PH+id+"/"+id+"_nor_gl_2k.jpg";
-const phRough=id=>PH+id+"/"+id+"_rough_2k.jpg";
 const LOW_POWER_TEXTURE_DEVICE=(()=>{
   const coarse=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
   const memory=typeof navigator!=="undefined"?Number(navigator.deviceMemory)||0:0;
@@ -11,7 +7,12 @@ const LOW_POWER_TEXTURE_DEVICE=(()=>{
   const saveData=typeof navigator!=="undefined"&&!!navigator.connection?.saveData;
   return coarse||(memory>0&&memory<=8)||(threads>0&&threads<=8)||saveData;
 })();
-const TERRAIN_TEXTURE_RESOLUTION=LOW_POWER_TEXTURE_DEVICE?"1k":"2k";
+const POLYHAVEN_TEXTURE_RESOLUTION=LOW_POWER_TEXTURE_DEVICE?"1k":"2k";
+const PH="https://dl.polyhaven.org/file/ph-assets/Textures/jpg/"+POLYHAVEN_TEXTURE_RESOLUTION+"/";
+const phDiffuse=id=>PH+id+"/"+id+"_diff_"+POLYHAVEN_TEXTURE_RESOLUTION+".jpg";
+const phNormal=id=>PH+id+"/"+id+"_nor_gl_"+POLYHAVEN_TEXTURE_RESOLUTION+".jpg";
+const phRough=id=>PH+id+"/"+id+"_rough_"+POLYHAVEN_TEXTURE_RESOLUTION+".jpg";
+const TERRAIN_TEXTURE_RESOLUTION=POLYHAVEN_TEXTURE_RESOLUTION;
 const TERRAIN_ATLAS_TILE_SIZE=LOW_POWER_TEXTURE_DEVICE?1024:2048;
 const phTerrainDiffuse=id=>{
   // Mobile uses the native Poly Haven 1K asset to stay within phone GPU memory.
@@ -20,7 +21,7 @@ const phTerrainDiffuse=id=>{
   return "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/"+resolution+"/"+id+"/"+id+"_diff_"+resolution+".jpg";
 };
 const FILES={
-  // Poly Haven CC0 2K terrain surfaces selected by climate, elevation and land cover.
+  // Poly Haven CC0 terrain surfaces: 1K on phones/low-power devices, 2K otherwise.
   asphalt:phDiffuse("asphalt_01"),
   asphaltNormal:phNormal("asphalt_01"),
   asphaltRoughness:phRough("asphalt_01"),
