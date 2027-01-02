@@ -3,8 +3,9 @@ import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
 import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=12";
 import {buildElevationGrid} from "./elevation.js?v=12";
 import {classifyOSM} from "./osm-parser.js?v=6";
-import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=9";
+import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface,setTerrainSatelliteImage} from "./mesh-builders-cc0.js?v=10";
 import {clipFeaturesToChunk} from "./chunk-geometry.js";
+import {loadSentinelImage} from "./sentinel-imagery.js?v=1";
 import {readRegionCache,writeRegionCache} from "./world-cache.js?v=2";
 import {WorldScheduler} from "./world-scheduler.js";
 
@@ -39,7 +40,7 @@ function flatGrid(radius=HALF,segments=WORLD_SEGMENTS){
 function disposeGroup(group){
   group.traverse(object=>{
     object.geometry?.dispose();
-    const disposeMaterial=material=>{if(!material.map?.userData?.earthstreamShared)material.map?.dispose();material.userData?.earthLandcoverMask?.dispose();if(!material.userData?.earthstreamSharedMaterial)material.dispose();};
+    const disposeMaterial=material=>{if(!material.map?.userData?.earthstreamShared)material.map?.dispose();material.userData?.earthLandcoverMask?.dispose();material.userData?.earthSatelliteImage?.dispose();if(!material.userData?.earthstreamSharedMaterial)material.dispose();};
     if(Array.isArray(object.material))object.material.forEach(disposeMaterial);
     else if(object.material)disposeMaterial(object.material);
   });
@@ -275,6 +276,7 @@ export class WorldStreamer{
       chunk.osmLoaded=osmResult.status==="fulfilled";
       chunk.osmRetryAt=chunk.osmLoaded?0:Date.now()+4000;
       chunk.data={grid,features,trees,grasses};
+      this.loadSatelliteImagery(chunk,priority);
       if(!this.isWorldBaseReady()&&chunk.ix===this.anchorChunk.x&&chunk.iy===this.anchorChunk.y){
         const anchorLocalX=-chunk.offsetX,anchorLocalZ=-chunk.offsetZ;
         this.worldBase=grid.heightAt(anchorLocalX,anchorLocalZ);
@@ -329,6 +331,30 @@ export class WorldStreamer{
       return null;
     }).finally(()=>{chunk.osmLoading=null;});
     return chunk.osmLoading;
+  }
+  loadSatelliteImagery(chunk,priority=45){
+    if(!chunk?.data||chunk.satelliteLoaded||chunk.satelliteLoading)return;
+    const epoch=this.epoch,id=chunk.id;
+    chunk.satelliteLoading=this.scheduler.schedule("sentinel:"+epoch+":"+id,priority+2,
+      ()=>loadSentinelImage(chunk.origin,HALF,256)
+    ).then(result=>{
+      if(epoch!==this.epoch||this.chunks.get(id)!==chunk)return null;
+      chunk.satelliteLoaded=true;
+      if(!result?.data)return null;
+      chunk.data.satelliteImage=result;
+      const terrainRoot=chunk.placements?.terrain;
+      if(terrainRoot)terrainRoot.traverse(object=>{
+        if(object.isMesh&&object.name==="real-elevation-terrain"){
+          setTerrainSatelliteImage(object,result.data,result.size||256);
+        }
+      });
+      return result;
+    }).catch(error=>{
+      chunk.satelliteLoaded=true;
+      console.info("Sentinel-2 imagery skipped for sector:",id,error?.message||error);
+      return null;
+    }).finally(()=>{chunk.satelliteLoading=null;});
+    return chunk.satelliteLoading;
   }
   isWorldBaseReady(){return Number.isFinite(this.worldBase);}
   sampleHeight(x,z){
@@ -411,7 +437,11 @@ export class WorldStreamer{
         const terrain=new THREE.Group();terrain.name=chunk.id+"-terrain";
         terrain.position.set(chunk.offsetX,grid.base-this.worldBase,chunk.offsetZ);
         const mesh=safeBuild("terrain",()=>buildTerrain(grid,this.worldBase,chunk.origin.lat));
-        if(mesh){if(chunk.data.surfaceMask)setTerrainLandcoverMask(mesh,chunk.data.surfaceMask,chunk.data.surfaceMaskSize||256,chunk.data.surfaceMask2||null);terrain.add(mesh);}
+        if(mesh){
+          if(chunk.data.surfaceMask)setTerrainLandcoverMask(mesh,chunk.data.surfaceMask,chunk.data.surfaceMaskSize||256,chunk.data.surfaceMask2||null);
+          if(chunk.data.satelliteImage?.data)setTerrainSatelliteImage(mesh,chunk.data.satelliteImage.data,chunk.data.satelliteImage.size||256);
+          terrain.add(mesh);
+        }
         this.layers.terrain.add(terrain);chunk.placements.terrain=terrain;
         chunk.rendered=true;chunk.renderStage=1;
       }else if(stage===1){
