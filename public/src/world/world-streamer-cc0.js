@@ -704,6 +704,19 @@ export class WorldStreamer{
     }
     return refreshed;
   }
+  refreshVisibleInfrastructureMaterials(){
+    const focus=this.lastStreamPosition||{x:0,z:0};
+    let refreshed=0;
+    for(const chunk of this.chunks.values()){
+      if(!chunk.data||!chunk.rendered)continue;
+      if(this.distanceToChunk(chunk,focus.x,focus.z)>WORLD_RENDER_DISTANCE+450)continue;
+      // Rebuild only the visible sector layers after their asynchronous PBR
+      // maps arrive; the terrain mesh and elevation grid remain untouched.
+      this.refreshChunkInfrastructure(chunk);
+      refreshed++;
+    }
+    return refreshed;
+  }
   clearChunks(){
     this.renderQueue.length=0;
     for(const chunk of this.chunks.values())this.unrenderChunk(chunk);
