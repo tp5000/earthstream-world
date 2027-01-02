@@ -316,7 +316,11 @@ vec3 earthAtlasSample(vec2 uv,float tile){
 
 export function applyTerrainSurfaces(material,{repeat=.22,strength=1,maskRadius=1600,worldBase=0,latitude=0}={}){
   const atlases=textures.terrainAtlases;
-  if(!Array.isArray(atlases)||atlases.length!==4||atlases.some(atlas=>!atlas))return material;
+  if(!Array.isArray(atlases)||atlases.length!==4||atlases.some(atlas=>!atlas)){
+    // Never leave the first terrain mesh pure white while texture assets load.
+    material.color.set(0x71815e);
+    return material;
+  }
   let landcoverTexture=null,satelliteTexture=null,activeShader=null;
   const previousCompile=material.onBeforeCompile;
   const previousKey=material.customProgramCacheKey?.bind(material);
