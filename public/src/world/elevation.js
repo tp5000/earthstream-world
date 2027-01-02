@@ -73,8 +73,8 @@ async function fillCopernicusHeights(origin,radius,segments,width,heights,onProg
     const scaleX=tile.width/(east-west),scaleY=tile.height/(north-south);
     const mapped=points.map(point=>({
       ...point,
-      px:(point.lon-west)*scaleX,
-      py:(north-point.lat)*scaleY
+      px:(point.lon-west)*scaleX-.5,
+      py:(north-point.lat)*scaleY-.5
     }));
     const left=Math.max(0,Math.floor(Math.min(...mapped.map(point=>point.px))-2));
     const top=Math.max(0,Math.floor(Math.min(...mapped.map(point=>point.py))-2));
