@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import {geoToWorld,worldToGeo,normaliseOrigin} from "../core/geo.js?v=2";
-import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=9";
+import {loadOSMRegion,loadWorldCover} from "../core/data-sources.js?v=10";
 import {buildElevationGrid} from "./elevation.js?v=12";
 import {classifyOSM} from "./osm-parser.js?v=6";
 import {buildTerrain,setTerrainLandcoverMask,buildRoads,buildBuildings,buildWaterAreas,buildTrees,prepareBuildingsForRoads,sampleTerrainSurface} from "./mesh-builders-cc0.js?v=9";
@@ -244,7 +244,7 @@ export class WorldStreamer{
   async loadChunk(chunk,priority=50){
     if(chunk.data)return chunk;
     if(chunk.loading)return chunk.loading;
-    const epoch=this.epoch,id=chunk.id,origin=chunk.origin,cacheKey="osm:earth-v12:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
+    const epoch=this.epoch,id=chunk.id,origin=chunk.origin,cacheKey="osm:earth-v13:"+(LOW_POWER_DEVICE?"mobile:":"desktop:")+chunk.ix+":"+chunk.iy;
     const terrainTask=this.scheduler.schedule("elevation:"+epoch+":"+id,priority+10,()=>retrySource(()=>buildElevationGrid(origin,{radius:HALF,segments:WORLD_SEGMENTS})));
     const osmTask=this.scheduler.schedule("osm:"+epoch+":"+id,priority+7,async()=>{
       const cached=await readRegionCache(cacheKey);
