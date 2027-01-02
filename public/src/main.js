@@ -4,7 +4,7 @@ import {formatCoordinate,geoToWorld} from "./core/geo.js?v=2";
 import {geocodePlace} from "./core/data-sources.js?v=13";
 import {PlayerController} from "./world/player-controller.js?v=6";
 import {WorldStreamer,WORLD_RENDER_DISTANCE,WORLD_LOAD_DISTANCE,EARTH_WORLD_ID} from "./world/world-streamer-cc0.js?v=15";
-import {loadSurfaceTextures} from "./world/surface-materials-natural.js?v=9";
+import {loadSurfaceTextures} from "./world/surface-materials-natural.js?v=10";
 import {createAvatar,updateAvatarPose} from "./world/avatar.js?v=3";
 import {EarthWorldMesh} from "./world/earth-world-mesh.js?v=10";
 
