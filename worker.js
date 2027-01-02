@@ -573,6 +573,33 @@ async function sentinelCog(request) {
   }
 }
 
+
+const GITHUB_MODULE_COMMIT="c91bef27ef92640c87ae3c18c62b252324f7a87c";
+const GITHUB_MODULE_PATHS=new Set([
+  "/src/main.js",
+  "/src/world/world-streamer-cc0.js",
+  "/src/world/mesh-builders-cc0.js",
+  "/src/world/surface-materials-natural.js"
+]);
+async function serveGitHubModule(request){
+  const url=new URL(request.url);
+  if(request.method!=="GET"||!GITHUB_MODULE_PATHS.has(url.pathname))return null;
+  const upstreamUrl="https://raw.githubusercontent.com/tp5000/earthstream-world/"+GITHUB_MODULE_COMMIT+"/public"+url.pathname;
+  try{
+    const upstream=await fetch(upstreamUrl,{cf:{cacheEverything:true,cacheTtl:86400}});
+    if(!upstream.ok)return json({error:"Updated game module unavailable.",path:url.pathname,status:upstream.status},502);
+    const headers=new Headers(upstream.headers);
+    headers.set("Content-Type","text/javascript; charset=utf-8");
+    headers.set("Cache-Control","public, max-age=300");
+    headers.set("X-Content-Type-Options","nosniff");
+    headers.set("X-EarthStream-Module-Commit",GITHUB_MODULE_COMMIT);
+    return new Response(upstream.body,{status:200,headers});
+  }catch(error){
+    console.warn("GitHub module source unavailable:",url.pathname,error?.message||error);
+    return json({error:"Updated game module could not be retrieved.",path:url.pathname},502);
+  }
+}
+
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
 export default {
   async fetch(request, env) {
@@ -603,6 +630,8 @@ export default {
       const res={status(code){status=code;return this;},json(data){return json(data,status);}};
       return osmRegion({query:Object.fromEntries(url.searchParams.entries())},res);
     }
+    const githubModule=await serveGitHubModule(request);
+    if(githubModule)return githubModule;
     if(!env.ASSETS) return new Response("Static asset binding is missing.",{status:500});
     const assetResponse=await env.ASSETS.fetch(request);
     if(!assetResponse.ok) return assetResponse;
