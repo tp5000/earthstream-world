@@ -10,21 +10,9 @@ const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
 const TERRAIN_SUBDIVISIONS=TERRAIN_LOW_POWER?2:3;
 const ROAD_SAMPLE_STEP=COARSE_POINTER?6:4;
 const roadWidths={motorway:13,trunk:10,primary:8,secondary:7,tertiary:5.5,residential:4.5,unclassified:4,service:3.2,living_street:3.5,track:2.8,footway:1.3,path:1.1,cycleway:1.6,steps:1.2,pedestrian:3.5};
-const roadDetailCache=new Map();
-function roadDetailTexture(source,key){
-  if(!source?.image)return null;
-  if(roadDetailCache.has(key))return roadDetailCache.get(key);
-  const canvas=document.createElement("canvas");canvas.width=256;canvas.height=512;
-  const context=canvas.getContext("2d",{alpha:false});
-  if(!context)return null;
-  context.drawImage(source.image,0,0,canvas.width,canvas.height);
-  const texture=new THREE.CanvasTexture(canvas);
-  texture.colorSpace=THREE.NoColorSpace;
-  texture.wrapS=THREE.RepeatWrapping;texture.wrapT=THREE.RepeatWrapping;
-  texture.magFilter=THREE.LinearFilter;texture.minFilter=THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps=true;texture.anisotropy=source.anisotropy||2;
-  texture.userData.earthstreamShared=true;texture.needsUpdate=true;
-  roadDetailCache.set(key,texture);return texture;
+function roadDetailTexture(source){
+  // Use Poly Haven's original 2K normal/roughness maps directly.
+  return source?.image?source:null;
 }
 function colourArray(hex){const c=new THREE.Color(hex);return [c.r,c.g,c.b];}
 function pushColour(out,c){out.push(c[0],c[1],c[2]);}
