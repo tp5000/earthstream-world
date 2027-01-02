@@ -171,7 +171,7 @@ function mergeTrees(primary,secondary,roads=[],buildings=[],maxTrees=LOW_POWER_D
 }
 async function sampleCover(cover,radius,maxTrees=700,maxGrass=5200,latitude=0,grid=null){
   return new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL("./vegetation-worker.js?v=8",import.meta.url),{type:"module"});
+    const worker=new Worker(new URL("./vegetation-worker.js?v=9",import.meta.url),{type:"module"});
     const timer=setTimeout(()=>{worker.terminate();reject(new Error("Vegetation worker timed out"));},15000);
     worker.onmessage=event=>{clearTimeout(timer);worker.terminate();resolve({trees:event.data.trees||[],grasses:event.data.grasses||[],surfaceMask:event.data.surfaceMask||null,surfaceMaskSize:event.data.surfaceMaskSize||256});};
     worker.onerror=error=>{clearTimeout(timer);worker.terminate();reject(error);};
