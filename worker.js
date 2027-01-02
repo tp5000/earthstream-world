@@ -449,12 +449,142 @@ async function osmRegion(req, res) {
 }
 
 
+
+async function sentinelSearch(request) {
+  if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
+  const raw = String(new URL(request.url).searchParams.get("bbox") || "");
+  const bbox = raw.split(",").map(Number);
+  if (bbox.length !== 4 || bbox.some(value => !Number.isFinite(value))) {
+    return json({ error: "A valid west,south,east,north bbox is required." }, 400);
+  }
+  const [west, south, east, north] = bbox;
+  if (west < -180 || east > 180 || south < -85 || north > 85 ||
+      east <= west || north <= south || east - west > .35 || north - south > .35) {
+    return json({ error: "The requested Sentinel-2 scene area is outside the supported sector size." }, 400);
+  }
+  const endpoint = "https://earth-search.aws.element84.com/v1/search";
+  const search = async (collection, cloudLimit) => {
+    const body = {
+      collections: [collection],
+      bbox,
+      datetime: "2024-01-01T00:00:00Z/..",
+      limit: 30,
+      query: { "eo:cloud_cover": { lt: cloudLimit } }
+    };
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Accept": "application/geo+json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(18000)
+    });
+    if (!response.ok) throw new Error("Earth Search returned " + response.status);
+    return response.json();
+  };
+  try {
+    let catalogue;
+    try {
+      catalogue = await search("sentinel-2-c1-l2a", 45);
+    } catch (error) {
+      console.info("Sentinel-2 Collection 1 search fallback:", error?.message || error);
+      catalogue = await search("sentinel-2-l2a", 45);
+    }
+    let items = (catalogue.features || []).filter(item => {
+      const cloud = Number(item.properties?.["eo:cloud_cover"]);
+      const visual = item.assets?.visual || item.assets?.true_color || item.assets?.["true-color"];
+      return visual?.href && Number.isFinite(cloud) && cloud <= 45;
+    });
+    items.sort((a, b) => {
+      const date = String(b.properties?.datetime || "").localeCompare(String(a.properties?.datetime || ""));
+      return date || Number(a.properties?.["eo:cloud_cover"] || 100) - Number(b.properties?.["eo:cloud_cover"] || 100);
+    });
+    const selected = items.slice(0, 4).map(item => {
+      const asset = item.assets?.visual || item.assets?.true_color || item.assets?.["true-color"];
+      return {
+        id: item.id,
+        datetime: item.properties?.datetime || null,
+        cloudCover: Number(item.properties?.["eo:cloud_cover"]),
+        epsg: Number(item.properties?.["proj:epsg"] || item.properties?.["proj:code"]?.replace?.("EPSG:", "")),
+        bbox: item.bbox || null,
+        asset: { href: asset.href, type: asset.type || "image/tiff; application=geotiff" }
+      };
+    });
+    return new Response(JSON.stringify({
+      source: "Copernicus Sentinel-2 L2A via Element84 Earth Search",
+      license: "Copernicus Sentinel data: free, full and open access",
+      attribution: "Contains modified Copernicus Sentinel data",
+      items: selected
+    }), { headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "public, max-age=3600",
+      "Access-Control-Allow-Origin": "*",
+      "X-Content-Type-Options": "nosniff"
+    }});
+  } catch (error) {
+    console.warn("Sentinel-2 scene search unavailable:", error?.message || error);
+    return json({ error: "Sentinel-2 scene search is temporarily unavailable." }, 502);
+  }
+}
+
+async function sentinelCog(request) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return json({ error: "Method not allowed." }, 405);
+  }
+  const raw = new URL(request.url).searchParams.get("url") || "";
+  let target;
+  try { target = new URL(raw); } catch { return json({ error: "A valid Sentinel-2 COG URL is required." }, 400); }
+  const allowedHosts = new Set([
+    "e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com",
+    "sentinel-cogs.s3.us-west-2.amazonaws.com"
+  ]);
+  if (target.protocol !== "https:" || !allowedHosts.has(target.hostname) ||
+      !/sentinel/i.test(target.pathname) || !/\.tiff?$/i.test(target.pathname)) {
+    return json({ error: "Only public Sentinel-2 Cloud-Optimized GeoTIFF assets are allowed." }, 403);
+  }
+  try {
+    const headers = new Headers();
+    const range = request.headers.get("Range");
+    if (range) headers.set("Range", range);
+    const upstream = await fetch(target.toString(), {
+      method: request.method,
+      headers,
+      signal: AbortSignal.timeout(25000)
+    });
+    if (!upstream.ok && upstream.status !== 206) {
+      return json({ error: "Sentinel-2 COG returned " + upstream.status }, upstream.status);
+    }
+    const responseHeaders = new Headers({
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "Accept-Ranges, Content-Range, Content-Length, ETag, Last-Modified",
+      "Cache-Control": "public, max-age=2592000",
+      "X-Content-Type-Options": "nosniff"
+    });
+    for (const name of ["Accept-Ranges", "Content-Range", "Content-Length", "ETag", "Last-Modified", "Content-Type"]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    return new Response(request.method === "HEAD" ? null : upstream.body, {
+      status: upstream.status,
+      statusText: upstream.statusText,
+      headers: responseHeaders
+    });
+  } catch (error) {
+    console.warn("Sentinel-2 COG unavailable:", error?.message || error);
+    return json({ error: "Sentinel-2 imagery is temporarily unavailable." }, 502);
+  }
+}
+
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
 export default {
   async fetch(request, env) {
     const url=new URL(request.url);
     if(url.pathname==="/__debug") {
       return json({ok:true,service:"EarthStream World",hosting:"Cloudflare Workers Static Assets",source:"GitHub main",hatchableProxy:false,staticAssets:true});
+    }
+    if(url.pathname==="/api/sentinel-search") {
+      return sentinelSearch(request);
+    }
+    if(url.pathname==="/api/sentinel-cog") {
+      return sentinelCog(request);
     }
     if(url.pathname==="/api/copernicus-dem") {
       return copernicusDemTile(request);
