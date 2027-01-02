@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask} from "./surface-materials-natural.js?v=8";
+import {getSurfaceTexture,applyTerrainSurfaces,applyWorldSurface,getBuildingMaterial,setTerrainLandcoverMask as setSurfaceLandcoverMask,setTerrainSatelliteImage as setSurfaceSatelliteImage} from "./surface-materials-natural.js?v=8";
 import {roadLaneCount,roadReferenceTexture} from "./road-reference-textures.js?v=6";
 const COARSE_POINTER=typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
 const TERRAIN_LOW_POWER=COARSE_POINTER||(typeof navigator!=="undefined"&&(
@@ -111,6 +111,9 @@ export function buildTerrain(grid,worldBase=0,latitude=0){
 }
 export function setTerrainLandcoverMask(mesh,data,size=256,data2=null){
   if(mesh?.material&&data?.length===size*size*4)setSurfaceLandcoverMask(mesh.material,data,size,data2);
+}
+export function setTerrainSatelliteImage(mesh,data,size=256){
+  if(mesh?.material&&data?.length===size*size*4)setSurfaceSatelliteImage(mesh.material,data,size);
 }
 // Subdivide sparse OSM segments so the ribbon follows terrain between mapped nodes.
 export function sampleRoadPath(path,grid,maxStep=8){
